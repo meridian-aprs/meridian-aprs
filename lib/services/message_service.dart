@@ -713,17 +713,26 @@ class MessageService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The most recent outgoing entry in [conv] sent with [wireId]. Searched
-  /// newest-first because our IDs wrap at 999: an older message to the same
-  /// peer can share the ID, and an ACK/REJ always refers to the latest send.
+  /// The outgoing entry in [conv] that an ACK/REJ for [wireId] refers to.
+  /// Our IDs wrap at 999, so several entries to the same peer can share one.
+  /// Prefer the newest entry still awaiting an answer (pending/retrying) —
+  /// that is the transmission on the air, even when it is an older message
+  /// that was manually resent. Otherwise fall back to the newest entry with
+  /// the ID, so a duplicate ACK for a settled message is a no-op.
   static MessageEntry? _latestOutgoingWithWireId(
     Conversation conv,
     String wireId,
   ) {
+    MessageEntry? newest;
     for (final entry in conv.messages.reversed) {
-      if (entry.isOutgoing && entry.wireId == wireId) return entry;
+      if (!entry.isOutgoing || entry.wireId != wireId) continue;
+      if (entry.status == MessageStatus.pending ||
+          entry.status == MessageStatus.retrying) {
+        return entry;
+      }
+      newest ??= entry;
     }
-    return null;
+    return newest;
   }
 
   // ---------------------------------------------------------------------------
@@ -736,7 +745,7 @@ class MessageService extends ChangeNotifier {
       _hasId(wireId) ? _inboundIdDedupeWindow : _inboundNoIdDedupeWindow;
 
   /// Identity of an inbound message for duplicate suppression: source plus
-  /// message ID, or plus the body when there is no ID. Scoped by group for
+  /// message ID and body, or source plus body when there is no ID. Scoped by group for
   /// group messages so the same text to two groups is not merged.
   static String _inboundDedupeKey({
     required String source,
@@ -745,7 +754,10 @@ class MessageService extends ChangeNotifier {
     String? groupName,
   }) {
     final scope = groupName == null ? 'direct' : 'group:$groupName';
-    final identity = _hasId(wireId) ? 'id:$wireId' : 'text:$text';
+    // The body is part of the identity even when there is an ID: a retry
+    // repeats the same text, whereas a station whose counter reset can send
+    // *new* text under a recently used ID, which must not be swallowed.
+    final identity = _hasId(wireId) ? 'id:$wireId:text:$text' : 'text:$text';
     return '$scope:$source:$identity';
   }
 

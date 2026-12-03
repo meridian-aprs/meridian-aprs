@@ -908,6 +908,45 @@ void main() {
       expect(f.sentLines, isEmpty); // groups are never ACKed
     });
 
+    test('new text under a recently used ID is kept, not swallowed', () async {
+      final clock = _FakeClock();
+      final f = await _Fixture.create(clock: clock.call);
+
+      await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :Before{1');
+      clock.advance(const Duration(minutes: 2)); // radio power-cycled
+      await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :After{1');
+
+      expect(inbound(f, 'KB1XYZ').map((e) => e.text), ['Before', 'After']);
+      expect(acksFor(f, '1'), 2);
+    });
+
+    test('an ACK goes to a manually resent message, not a newer settled '
+        'one sharing its wrapped ID', () async {
+      final f = await _Fixture.create(initialCounter: 0);
+
+      await f.service.sendMessage('KB1XYZ', 'Older'); // {001
+      await f.prefs.setInt('message_id_counter', 0); // counter wrapped
+      await f.service.sendMessage('KB1XYZ', 'Newer'); // {001 again
+
+      final outgoing = f.service
+          .conversationWith('KB1XYZ')!
+          .messages
+          .where((m) => m.isOutgoing)
+          .toList();
+      // Both gave up; the operator resends the older one.
+      for (final m in outgoing) {
+        m.status = MessageStatus.failed;
+      }
+      await f.service.resendMessage(outgoing[0].localId, 'KB1XYZ');
+
+      await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :ack001');
+
+      expect(outgoing.map((m) => m.status), [
+        MessageStatus.acked,
+        MessageStatus.failed,
+      ]);
+    });
+
     test(
       'an ACK for a reused outgoing ID resolves the newest message',
       () async {

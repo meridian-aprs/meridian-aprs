@@ -2022,7 +2022,7 @@ with `insertOrReplace`. Three failures followed:
   check. Repeat ACKs for the same `source:wireId` are paced at least **10 s** apart, which absorbs the
   RF and APRS-IS copies of one transmission while staying below any sender's retry interval.
 - **Time-windowed duplicate suppression.** Replace the sets with a `key → expiry` map, pruned as it is
-  consulted. Messages with an ID: **30 min, sliding** on each copy (outlasts a full retry schedule —
+  consulted. The key is source + ID + body (a retry repeats its text; a station whose counter reset can send new text under a recently used ID, which must not be swallowed). Messages with an ID: **30 min, sliding** on each copy (outlasts a full retry schedule —
   ours is ≈ 15.5 min). Messages without an ID: **30 s, fixed** (senders never retry them, so only
   digipeater / RF+IS copies need merging; matches the APRS-IS 30 s duplicate window). Group keys are
   scoped by group name.
@@ -2031,8 +2031,9 @@ with `insertOrReplace`. Three failures followed:
 - **Unique storage key.** The stored `localId` is a fresh unique value per received message, separate
   from the dedupe key. Existing rows keep their old IDs; no schema change or migration is needed
   (`message_entries.id` is free text).
-- **ACK/REJ resolution.** Match the *newest* outgoing entry with the given ID; an ACK for an entry that
-  is already acked is a no-op. `_seenAcks` is removed.
+- **ACK/REJ resolution.** Match the newest outgoing entry with the given ID that is still pending or
+  retrying (a manually resent older message is the one on the air), else the newest entry with that ID;
+  an ACK for an entry that is already acked is a no-op. `_seenAcks` is removed.
 
 ### Rejected alternatives
 

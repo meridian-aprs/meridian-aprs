@@ -438,9 +438,9 @@ Retry scheduler (per pending outbound message):
 
 Inbound handling:
 - Subscribes to `StationService.packetStream`, filters `MessagePacket` addressed to `_settings.fullAddress`
-- ACK/REJ lines routed to the newest outgoing message with that wire ID (IDs wrap at 999); a repeat ACK is a no-op
+- ACK/REJ lines routed to the newest outgoing message with that wire ID that is still pending/retrying (so a manually resent older message wins), else the newest with that ID (IDs wrap at 999); a repeat ACK is a no-op
 - Every copy of an exact-match message with an ID is ACKed, duplicates included; repeat ACKs for the same `source:wireId` are paced ≥ 10 s apart
-- Duplicate suppression is time-windowed (`Map<key, expiry>`): `source + wireId` for 30 min (sliding), or `source + text` for 30 s when there is no ID; group keys are scoped by group name. Seeded from recent history on `loadHistory()` — see ADR-071
+- Duplicate suppression is time-windowed (`Map<key, expiry>`): `source + wireId + text` for 30 min (sliding), or `source + text` for 30 s when there is no ID; group keys are scoped by group name. Seeded from recent history on `loadHistory()` — see ADR-071
 - Stored `localId` is unique per received message and deliberately distinct from the dedupe key, so a reused wire ID never overwrites an earlier row
 
 Message ID counter:
