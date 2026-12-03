@@ -4,7 +4,8 @@
 /// - Auto-incrementing message IDs (persisted across sessions)
 /// - ACK/REJ handling
 /// - Exponential retry backoff: 30/60/120/240/480 s (APRS spec)
-/// - Duplicate detection on inbound messages and ACKs
+/// - Time-windowed duplicate suppression on inbound messages, with every
+///   copy of an exact-match message re-ACKed (ADR-071)
 ///
 /// See ADR-022 in docs/DECISIONS.md for retry interval rationale.
 library;
@@ -165,9 +166,33 @@ class MessageService extends ChangeNotifier {
   // Retry timers keyed by localId.
   final _retryTimers = <String, Timer>{};
 
-  // Deduplication sets.
-  final _seenInbound = <String>{}; // "source:wireId"
-  final _seenAcks = <String>{}; // "peer:wireId"
+  /// How long an inbound message that carries an ID is remembered for
+  /// duplicate suppression. Must outlast the sender's whole retry schedule
+  /// (ours spans 30+60+120+240+480 s ≈ 15.5 min; other clients are similar).
+  /// The window slides: each retry seen pushes the expiry out again.
+  static const _inboundIdDedupeWindow = Duration(minutes: 30);
+
+  /// Window for inbound messages *without* an ID. Senders never retry these,
+  /// so the only duplicates are copies of one transmission arriving via
+  /// several digipeaters or via both RF and APRS-IS. Matches the APRS-IS
+  /// network's own 30 s duplicate window. Fixed (not sliding) so a station
+  /// that genuinely repeats "73" a minute later is not swallowed.
+  static const _inboundNoIdDedupeWindow = Duration(seconds: 30);
+
+  /// Minimum spacing between ACKs for the same (source, message ID). Absorbs
+  /// RF + APRS-IS copies of a single transmission arriving seconds apart,
+  /// while staying well below any sender's retry interval (≥ 30 s) so a
+  /// genuine retry always gets a fresh ACK.
+  static const _ackRepeatInterval = Duration(seconds: 10);
+
+  // Inbound duplicate suppression: dedupe key → expiry time (ADR-071).
+  final _recentInbound = <String, DateTime>{};
+
+  // ACK rate limiting: "source:wireId" → time the last ACK was sent.
+  final _lastAckSentAt = <String, DateTime>{};
+
+  // Disambiguates inbound localIds created within the same microsecond.
+  int _inboundSeq = 0;
 
   StreamSubscription<AprsPacket>? _incomingSub;
 
@@ -312,7 +337,29 @@ class MessageService extends ChangeNotifier {
 
     // Drop messages that exceed the configured age limit.
     await _pruneByAge(_messageHistoryDays);
+    _seedInboundDedupeFromHistory();
     notifyListeners();
+  }
+
+  /// Re-populate the duplicate window from recently received entries so a
+  /// sender still retrying across an app restart is recognised (its retries
+  /// are re-ACKed but not stored a second time).
+  void _seedInboundDedupeFromHistory() {
+    final now = _clock();
+    for (final conv in _conversations.values) {
+      for (final e in conv.messages) {
+        final source = e.fromCallsign;
+        if (e.isOutgoing || source == null) continue;
+        final key = _inboundDedupeKey(
+          source: source,
+          wireId: e.wireId,
+          text: e.text,
+          groupName: e.category == MessageCategory.group ? e.groupName : null,
+        );
+        final expiry = e.timestamp.add(_dedupeWindowFor(e.wireId));
+        if (expiry.isAfter(now)) _recentInbound[key] = expiry;
+      }
+    }
   }
 
   /// Send a group message to [groupName]. Group messages are never ACKed
@@ -541,12 +588,21 @@ class MessageService extends ChangeNotifier {
       return;
     }
 
-    final dedupeKey = '$source:${wireId ?? text}';
-    if (_seenInbound.contains(dedupeKey)) return;
-    _seenInbound.add(dedupeKey);
+    // ACK every copy of an exact-match message — duplicates included. If our
+    // previous ACK was lost, the sender's retry is the only chance to deliver
+    // one; dropping it silently leaves the sender retrying until it gives up
+    // (#135). Never ACK cross-SSID, group, or bulletin.
+    if (isExactMatch && _hasId(wireId)) _ackInbound(source, wireId!);
+
+    final dedupeKey = _inboundDedupeKey(
+      source: source,
+      wireId: wireId,
+      text: text,
+    );
+    if (_isDuplicateInbound(dedupeKey, wireId)) return;
 
     final entry = MessageEntry(
-      localId: dedupeKey,
+      localId: _newInboundLocalId(source, wireId),
       wireId: wireId,
       text: text,
       timestamp: packet.receivedAt,
@@ -560,11 +616,6 @@ class MessageService extends ChangeNotifier {
     conv.messages.add(entry);
     conv.lastActivity = packet.receivedAt;
     conv.unreadCount++;
-
-    // ACK exact match only. Never ACK cross-SSID, group, or bulletin.
-    if (isExactMatch && wireId != null && wireId.isNotEmpty) {
-      _transmitAck(source, wireId); // ignore: unawaited_futures
-    }
 
     notifyListeners();
     _persistNewEntry(conv, entry); // ignore: unawaited_futures
@@ -582,17 +633,20 @@ class MessageService extends ChangeNotifier {
     // but we defensively ignore them to avoid corrupting any threading).
     if (packet.isAck || packet.isRej) return;
 
-    // Dedupe on source+id+groupName — a retransmission within the same
-    // conversation shouldn't double-post.
-    final dedupeKey = 'group:${subscription.name}:$source:${wireId ?? text}';
-    if (_seenInbound.contains(dedupeKey)) return;
-    _seenInbound.add(dedupeKey);
+    // Dedupe on group + source + id (or text) within the time window — a
+    // retransmission or digipeated copy shouldn't double-post.
+    final dedupeKey = _inboundDedupeKey(
+      source: source,
+      wireId: wireId,
+      text: text,
+      groupName: subscription.name,
+    );
+    if (_isDuplicateInbound(dedupeKey, wireId)) return;
 
-    // PR 3 adds the Groups tab UI. For now, receive-side storage uses the
-    // group name as the conversation key so all incoming messages for a
-    // group land in a single thread the UI can pick up later.
+    // Receive-side storage uses the group name as the conversation key so
+    // all incoming messages for a group land in a single thread.
     final entry = MessageEntry(
-      localId: dedupeKey,
+      localId: _newInboundLocalId(source, wireId, groupName: subscription.name),
       wireId: wireId,
       text: text,
       timestamp: packet.receivedAt,
@@ -618,13 +672,6 @@ class MessageService extends ChangeNotifier {
   static String _groupConvKey(String groupName) => '#GROUP:$groupName';
 
   void _handleAck(String peer, String ackId) {
-    final ackKey = '$peer:$ackId';
-    if (_seenAcks.contains(ackKey)) {
-      debugPrint('MessageService: ACK deduped peer=$peer id=$ackId');
-      return;
-    }
-    _seenAcks.add(ackKey);
-
     final conv = _conversations[peer];
     if (conv == null) {
       debugPrint(
@@ -634,23 +681,21 @@ class MessageService extends ChangeNotifier {
       return;
     }
 
-    var matched = false;
-    for (final entry in conv.messages) {
-      if (entry.isOutgoing && entry.wireId == ackId) {
-        _retryTimers[entry.localId]?.cancel();
-        _retryTimers.remove(entry.localId);
-        entry.status = MessageStatus.acked;
-        _persistStatus(entry); // ignore: unawaited_futures
-        matched = true;
-        break;
-      }
-    }
-    if (!matched) {
+    final entry = _latestOutgoingWithWireId(conv, ackId);
+    if (entry == null) {
       debugPrint(
         'MessageService: ACK no matching entry — peer=$peer id=$ackId '
         'outgoing wireIds=${conv.messages.where((e) => e.isOutgoing).map((e) => e.wireId).toList()}',
       );
+      return;
     }
+    // Duplicate ACK (the peer ACKs every retry copy it hears): nothing to do.
+    if (entry.status == MessageStatus.acked) return;
+
+    _retryTimers[entry.localId]?.cancel();
+    _retryTimers.remove(entry.localId);
+    entry.status = MessageStatus.acked;
+    _persistStatus(entry); // ignore: unawaited_futures
     notifyListeners();
   }
 
@@ -658,16 +703,90 @@ class MessageService extends ChangeNotifier {
     final conv = _conversations[peer];
     if (conv == null) return;
 
-    for (final entry in conv.messages) {
-      if (entry.isOutgoing && entry.wireId == rejId) {
-        _retryTimers[entry.localId]?.cancel();
-        _retryTimers.remove(entry.localId);
-        entry.status = MessageStatus.rejected;
-        _persistStatus(entry); // ignore: unawaited_futures
-        break;
-      }
-    }
+    final entry = _latestOutgoingWithWireId(conv, rejId);
+    if (entry == null || entry.status == MessageStatus.rejected) return;
+
+    _retryTimers[entry.localId]?.cancel();
+    _retryTimers.remove(entry.localId);
+    entry.status = MessageStatus.rejected;
+    _persistStatus(entry); // ignore: unawaited_futures
     notifyListeners();
+  }
+
+  /// The most recent outgoing entry in [conv] sent with [wireId]. Searched
+  /// newest-first because our IDs wrap at 999: an older message to the same
+  /// peer can share the ID, and an ACK/REJ always refers to the latest send.
+  static MessageEntry? _latestOutgoingWithWireId(
+    Conversation conv,
+    String wireId,
+  ) {
+    for (final entry in conv.messages.reversed) {
+      if (entry.isOutgoing && entry.wireId == wireId) return entry;
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Internal — inbound duplicate suppression and ACK pacing (ADR-071)
+  // ---------------------------------------------------------------------------
+
+  static bool _hasId(String? wireId) => wireId != null && wireId.isNotEmpty;
+
+  static Duration _dedupeWindowFor(String? wireId) =>
+      _hasId(wireId) ? _inboundIdDedupeWindow : _inboundNoIdDedupeWindow;
+
+  /// Identity of an inbound message for duplicate suppression: source plus
+  /// message ID, or plus the body when there is no ID. Scoped by group for
+  /// group messages so the same text to two groups is not merged.
+  static String _inboundDedupeKey({
+    required String source,
+    required String? wireId,
+    required String text,
+    String? groupName,
+  }) {
+    final scope = groupName == null ? 'direct' : 'group:$groupName';
+    final identity = _hasId(wireId) ? 'id:$wireId' : 'text:$text';
+    return '$scope:$source:$identity';
+  }
+
+  /// Returns true if [key] was seen within its window, and records this
+  /// sighting. Messages with an ID slide their window forward on every copy
+  /// (so a long retry schedule never escapes it); ID-less messages keep the
+  /// expiry of their first sighting.
+  bool _isDuplicateInbound(String key, String? wireId) {
+    final now = _clock();
+    _recentInbound.removeWhere((_, expiry) => !expiry.isAfter(now));
+    final isDuplicate = _recentInbound.containsKey(key);
+    if (!isDuplicate || _hasId(wireId)) {
+      _recentInbound[key] = now.add(_dedupeWindowFor(wireId));
+    }
+    return isDuplicate;
+  }
+
+  /// Unique storage key for a newly received message. Deliberately *not* the
+  /// dedupe key: a peer that reuses a message ID days later (counters reset at
+  /// power-on) must create a new row, not overwrite the old one (#136).
+  String _newInboundLocalId(
+    String source,
+    String? wireId, {
+    String? groupName,
+  }) {
+    final scope = groupName == null ? 'in' : 'in_group_$groupName';
+    return '${scope}_${source}_${wireId ?? ''}_'
+        '${_clock().microsecondsSinceEpoch}_${_inboundSeq++}';
+  }
+
+  /// ACK [wireId] to [source], unless the same pair was ACKed within
+  /// [_ackRepeatInterval] (two copies of one transmission).
+  void _ackInbound(String source, String wireId) {
+    final now = _clock();
+    _lastAckSentAt.removeWhere(
+      (_, sentAt) => now.difference(sentAt) >= _ackRepeatInterval,
+    );
+    final key = '$source:$wireId';
+    if (_lastAckSentAt.containsKey(key)) return;
+    _lastAckSentAt[key] = now;
+    _transmitAck(source, wireId); // ignore: unawaited_futures
   }
 
   // ---------------------------------------------------------------------------

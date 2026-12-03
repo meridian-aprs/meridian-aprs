@@ -1992,3 +1992,56 @@ round-trips a row), because every future migration builds on this precedent.
 - `lib/services/telemetry_service.dart`, `lib/models/telemetry_definition.dart`,
   `lib/database/tables/telemetry_definitions.dart`
 
+---
+
+## ADR-071: Inbound message duplicates — re-ACK every copy, time-windowed suppression, unique storage keys
+
+**Date:** 2026-12-03
+**Status:** Accepted
+**Milestone:** v0.22 — Polish & A11y (correctness fixes #135, #136)
+**Related:** ADR-022 (retry intervals), ADR-054 (cross-SSID capture), ADR-055 (classification precedence), ADR-062 (message persistence)
+
+### Context
+
+`MessageService` kept two never-expiring sets (`_seenInbound`, `_seenAcks`) and used the dedupe key
+`SOURCE:wireId` (or `SOURCE:text` when there was no ID) as the stored message's primary key, written
+with `insertOrReplace`. Three failures followed:
+
+1. **Lost ACKs were never recovered (#135).** The duplicate check returned before the ACK was sent,
+   so when our ACK was lost on RF, every retry from the sender was silently dropped and the sender
+   eventually marked a delivered message as failed.
+2. **Messages were dropped or overwritten (#136).** Within a session, a second ID-less "73" from the
+   same station was swallowed. Across sessions, a station reusing an ID (many radios reset their
+   counter at power-on) produced the same primary key and replaced the earlier row in history.
+3. **Reused outgoing IDs ignored ACKs.** Our own IDs wrap at 999; once `peer:wireId` was in
+   `_seenAcks`, the ACK for a later message with the same ID was discarded.
+
+### Decision
+
+- **ACK every copy.** For an exact-match direct message with an ID, send the ACK *before* the duplicate
+  check. Repeat ACKs for the same `source:wireId` are paced at least **10 s** apart, which absorbs the
+  RF and APRS-IS copies of one transmission while staying below any sender's retry interval.
+- **Time-windowed duplicate suppression.** Replace the sets with a `key → expiry` map, pruned as it is
+  consulted. Messages with an ID: **30 min, sliding** on each copy (outlasts a full retry schedule —
+  ours is ≈ 15.5 min). Messages without an ID: **30 s, fixed** (senders never retry them, so only
+  digipeater / RF+IS copies need merging; matches the APRS-IS 30 s duplicate window). Group keys are
+  scoped by group name.
+- **Survive restarts.** `loadHistory()` seeds the window from recently received entries, so a sender
+  still retrying across an app restart is re-ACKed but not stored again.
+- **Unique storage key.** The stored `localId` is a fresh unique value per received message, separate
+  from the dedupe key. Existing rows keep their old IDs; no schema change or migration is needed
+  (`message_entries.id` is free text).
+- **ACK/REJ resolution.** Match the *newest* outgoing entry with the given ID; an ACK for an entry that
+  is already acked is a no-op. `_seenAcks` is removed.
+
+### Rejected alternatives
+
+- **Permanent dedupe persisted in the database:** keeps the overwrite/swallow bugs and grows without bound.
+- **Dedupe ID-less messages over the long window:** would keep swallowing legitimate repeated short replies.
+- **No ACK pacing:** doubles ACK traffic on RF whenever a message arrives via both RF and APRS-IS.
+
+### References
+
+- `lib/services/message_service.dart` — `_handleDirect`, `_handleGroup`, `_isDuplicateInbound`,
+  `_ackInbound`, `_latestOutgoingWithWireId`, `_seedInboundDedupeFromHistory`
+- `test/services/message_service_test.dart` — group "inbound duplicates and re-ACK (#135, #136)"

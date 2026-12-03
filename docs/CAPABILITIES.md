@@ -107,7 +107,8 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Direct messages | One-to-one APRS messaging with retry; spec §14 backoff `[30, 60, 120, 240, 480]` s |
 | Persistence | Conversations + message entries stored in SQLite via drift (ADR-067); survive restart. In-flight (pending/retrying) sends demoted to failed on reload — timers don't resume |
 | Configurable retention | Message history retention in Settings → History (default 90 days, `0 = Forever`); prunes direct + group entries and sweeps empty conversations |
-| ACK / REJ | Sent and received; ACK is exact-callsign-match only |
+| ACK / REJ | Sent and received; ACK is exact-callsign-match only. Every received copy of a message is ACKed (repeat ACKs paced ≥ 10 s apart), so a lost ACK is recovered on the sender's next retry. Inbound ACK/REJ resolves the newest outgoing message with that ID (our IDs wrap at 999) (ADR-071) |
+| Duplicate suppression | Time-windowed, not permanent: messages with an ID are merged for 30 min (sliding with each retry, seeded from history on restart); ID-less messages only within 30 s. Each stored message has a unique key, so a station reusing an ID later adds a new message rather than overwriting the old one (ADR-071) |
 | Cross-SSID matching | Capture-always: any message addressed to any SSID of operator's base callsign is persisted (ADR-054) |
 | `showOtherSsids` | Default off; controls conversation list / thread visibility; non-destructive |
 | `notifyOtherSsids` | Default off (gated by `showOtherSsids`); controls cross-SSID notifications |

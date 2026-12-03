@@ -2,8 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
+import 'package:meridian_aprs/core/util/clock.dart';
 import 'package:meridian_aprs/database/meridian_database.dart'
-    show ConversationsCompanion, MessageEntriesCompanion;
+    show ConversationsCompanion, MeridianDatabase, MessageEntriesCompanion;
 import 'package:meridian_aprs/models/message_category.dart';
 import 'package:meridian_aprs/services/bulletin_service.dart';
 import 'package:meridian_aprs/services/bulletin_subscription_service.dart';
@@ -33,6 +34,8 @@ class _Fixture {
     required this.groupSubscriptions,
     required this.bulletinSubscriptions,
     required this.bulletins,
+    required this.db,
+    required this.prefs,
   });
 
   final MessageService service;
@@ -41,26 +44,39 @@ class _Fixture {
   final GroupSubscriptionService groupSubscriptions;
   final BulletinSubscriptionService bulletinSubscriptions;
   final BulletinService bulletins;
+  final MeridianDatabase db;
+  final SharedPreferences prefs;
 
+  /// [clock] is shared by the station and message services so packet
+  /// timestamps and the dedupe window move together. Pass an existing [db]
+  /// (with [closeDb] false on the first fixture) to simulate an app restart
+  /// against the same database.
   static Future<_Fixture> create({
     String callsign = 'W1AW',
     int ssid = 9,
     int initialCounter = 0,
+    Clock clock = DateTime.now,
+    MeridianDatabase? db,
+    bool closeDb = true,
+    bool resetPrefs = true,
   }) async {
-    SharedPreferences.setMockInitialValues({
-      'user_callsign': callsign,
-      'user_ssid': ssid,
-      'message_id_counter': initialCounter,
-    });
+    if (resetPrefs) {
+      SharedPreferences.setMockInitialValues({
+        'user_callsign': callsign,
+        'user_ssid': ssid,
+        'message_id_counter': initialCounter,
+      });
+    }
     final prefs = await SharedPreferences.getInstance();
     final settings = StationSettingsService(
       prefs,
       store: FakeSecureCredentialStore(),
     );
-    final db = buildTestDatabase();
+    final database = db ?? buildTestDatabase();
     final stationService = StationService(
-      stationDao: db.stationDao,
-      packetDao: db.packetDao,
+      stationDao: database.stationDao,
+      packetDao: database.packetDao,
+      clock: clock,
     );
     final registry = ConnectionRegistry();
     final sentLines = <String>[];
@@ -71,7 +87,7 @@ class _Fixture {
     await bulletinSubs.load();
     final bulletins = BulletinService(
       subscriptions: bulletinSubs,
-      bulletinDao: db.bulletinDao,
+      bulletinDao: database.bulletinDao,
       prefs: prefs,
     );
     await bulletins.load();
@@ -81,12 +97,13 @@ class _Fixture {
       stationService,
       groupSubscriptions: groupSubs,
       bulletins: bulletins,
-      messageDao: db.messageDao,
+      messageDao: database.messageDao,
+      clock: clock,
     );
     addTearDown(() async {
       messageService.dispose(); // cancels retry timers
       await stationService.stop();
-      await db.close();
+      if (closeDb) await database.close();
     });
     return _Fixture._(
       service: messageService,
@@ -95,6 +112,8 @@ class _Fixture {
       groupSubscriptions: groupSubs,
       bulletinSubscriptions: bulletinSubs,
       bulletins: bulletins,
+      db: database,
+      prefs: prefs,
     );
   }
 }
@@ -728,4 +747,201 @@ void main() {
       expect(f.sentLines, isEmpty);
     });
   });
+
+  // --- Inbound duplicates, re-ACK, and storage identity (#135, #136) -------
+
+  group('inbound duplicates and re-ACK (#135, #136)', () {
+    const msg042 = 'KB1XYZ>APMDN0::W1AW-9   :Hello{042';
+
+    List<MessageEntry> inbound(_Fixture f, String peer) =>
+        f.service
+            .conversationWith(peer)
+            ?.messages
+            .where((m) => !m.isOutgoing)
+            .toList() ??
+        const [];
+
+    int acksFor(_Fixture f, String id) =>
+        f.sentLines.where((l) => l.endsWith(':ack$id')).length;
+
+    // Persistence is write-through and unawaited; let the inserts land.
+    Future<void> settle() =>
+        Future<void>.delayed(const Duration(milliseconds: 50));
+
+    test('a retry of an already-received message is ACKed again '
+        'but stored once', () async {
+      final clock = _FakeClock();
+      final f = await _Fixture.create(clock: clock.call);
+
+      await f.stationService.ingestLine(msg042);
+      clock.advance(const Duration(seconds: 30)); // sender's first retry
+      await f.stationService.ingestLine(msg042);
+
+      expect(acksFor(f, '042'), 2);
+      expect(inbound(f, 'KB1XYZ'), hasLength(1));
+    });
+
+    test('copies of one transmission seconds apart get a single ACK', () async {
+      final clock = _FakeClock();
+      final f = await _Fixture.create(clock: clock.call);
+
+      await f.stationService.ingestLine(msg042); // heard on RF
+      clock.advance(const Duration(seconds: 3)); // same packet via APRS-IS
+      await f.stationService.ingestLine(msg042);
+
+      expect(acksFor(f, '042'), 1);
+      expect(inbound(f, 'KB1XYZ'), hasLength(1));
+    });
+
+    test('the ID window slides with each retry', () async {
+      final clock = _FakeClock();
+      final f = await _Fixture.create(clock: clock.call);
+
+      await f.stationService.ingestLine(msg042);
+      clock.advance(const Duration(minutes: 25));
+      await f.stationService.ingestLine(msg042);
+      clock.advance(const Duration(minutes: 25)); // 50 min after the first
+      await f.stationService.ingestLine(msg042);
+
+      expect(inbound(f, 'KB1XYZ'), hasLength(1));
+      expect(acksFor(f, '042'), 3);
+    });
+
+    test('cross-SSID duplicates are stored once and never ACKed', () async {
+      final clock = _FakeClock();
+      final f = await _Fixture.create(clock: clock.call);
+      const crossSsid = 'KB1XYZ>APMDN0::W1AW-7   :Hello{042';
+
+      await f.stationService.ingestLine(crossSsid);
+      clock.advance(const Duration(seconds: 30));
+      await f.stationService.ingestLine(crossSsid);
+
+      expect(inbound(f, 'KB1XYZ'), hasLength(1));
+      expect(f.sentLines, isEmpty);
+    });
+
+    test('an ID-less message repeated later is kept; '
+        'a copy within 30 s is not', () async {
+      final clock = _FakeClock();
+      final f = await _Fixture.create(clock: clock.call);
+      const seventyThree = 'KB1XYZ>APMDN0::W1AW-9   :73';
+
+      await f.stationService.ingestLine(seventyThree);
+      clock.advance(const Duration(seconds: 5)); // digipeated copy
+      await f.stationService.ingestLine(seventyThree);
+      expect(inbound(f, 'KB1XYZ'), hasLength(1));
+
+      clock.advance(const Duration(minutes: 1)); // a genuine second "73"
+      await f.stationService.ingestLine(seventyThree);
+      expect(inbound(f, 'KB1XYZ'), hasLength(2));
+      expect(f.sentLines, isEmpty); // no ID, nothing to ACK
+    });
+
+    test('a peer reusing a message ID later creates a new row '
+        'instead of overwriting the old one', () async {
+      final clock = _FakeClock();
+      final f = await _Fixture.create(clock: clock.call);
+
+      await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :Monday{1');
+      clock.advance(const Duration(days: 4)); // radio power-cycled since
+      await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :Friday{1');
+      await settle();
+
+      final entries = inbound(f, 'KB1XYZ');
+      expect(entries.map((e) => e.text), ['Monday', 'Friday']);
+      expect(entries[0].localId, isNot(entries[1].localId));
+
+      final rows = await f.db.messageDao.getEntriesForPeer('KB1XYZ');
+      expect(rows.map((r) => r.body), containsAll(['Monday', 'Friday']));
+      expect(acksFor(f, '1'), 2);
+    });
+
+    test('a sender retrying across an app restart is re-ACKed '
+        'but not stored twice', () async {
+      final clock = _FakeClock();
+      final db = buildTestDatabase();
+      addTearDown(db.close); // registered first, so it runs last
+
+      final before = await _Fixture.create(
+        clock: clock.call,
+        db: db,
+        closeDb: false,
+      );
+      await before.stationService.ingestLine(msg042);
+      await settle();
+
+      clock.advance(const Duration(minutes: 2));
+      final after = await _Fixture.create(
+        clock: clock.call,
+        db: db,
+        closeDb: false,
+        resetPrefs: false,
+      );
+      await after.service.loadHistory();
+      await after.stationService.ingestLine(msg042);
+      await settle();
+
+      expect(acksFor(after, '042'), 1);
+      expect(inbound(after, 'KB1XYZ'), hasLength(1));
+      expect(await db.messageDao.getEntriesForPeer('KB1XYZ'), hasLength(1));
+    });
+
+    test('group message copies are merged within the window, '
+        'and the same text later is stored again', () async {
+      final clock = _FakeClock();
+      final f = await _Fixture.create(clock: clock.call);
+      const cq = 'K2ABC>APMDN0,TCPIP*::CQ       :CQ CQ CQ';
+
+      List<MessageEntry> cqEntries() =>
+          f.service.conversationForGroup('CQ')?.messages ?? const [];
+
+      await f.stationService.ingestLine(cq);
+      clock.advance(const Duration(seconds: 5));
+      await f.stationService.ingestLine(cq);
+      expect(cqEntries(), hasLength(1));
+
+      clock.advance(const Duration(minutes: 5));
+      await f.stationService.ingestLine(cq);
+      await settle();
+      expect(cqEntries(), hasLength(2));
+      expect(cqEntries()[0].localId, isNot(cqEntries()[1].localId));
+      expect(f.sentLines, isEmpty); // groups are never ACKed
+    });
+
+    test(
+      'an ACK for a reused outgoing ID resolves the newest message',
+      () async {
+        final f = await _Fixture.create(initialCounter: 0);
+
+        await f.service.sendMessage('KB1XYZ', 'First'); // {001
+        await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :ack001');
+
+        // Our counter wraps at 999; simulate reaching 001 again.
+        await f.prefs.setInt('message_id_counter', 0);
+        await f.service.sendMessage('KB1XYZ', 'Second'); // {001 again
+        expect(f.sentLines.last, contains('Second{001'));
+
+        await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :ack001');
+
+        final outgoing = f.service
+            .conversationWith('KB1XYZ')!
+            .messages
+            .where((m) => m.isOutgoing)
+            .toList();
+        expect(outgoing.map((m) => m.status), [
+          MessageStatus.acked,
+          MessageStatus.acked,
+        ]);
+      },
+    );
+  });
+}
+
+/// Mutable clock for tests that need to move time forward.
+class _FakeClock {
+  DateTime _now = DateTime.utc(2026, 6, 1, 12);
+
+  DateTime call() => _now;
+
+  void advance(Duration d) => _now = _now.add(d);
 }
