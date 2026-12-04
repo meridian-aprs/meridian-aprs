@@ -4,7 +4,7 @@
 /// present the same symbol chooser without importing the full settings widget.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'aprs_symbol_widget.dart';
 

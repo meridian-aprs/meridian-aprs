@@ -203,7 +203,7 @@ Three-tier platform-adaptive theme system.
 
 | Tier | Surface | Detail |
 |---|---|---|
-| Android | Material 3 Expressive (`m3e_design`) | Dynamic Color via `DynamicColorBuilder`; Meridian Purple seed fallback |
+| Android | Material 3 Expressive (expressive shape ramp) | Dynamic Color via `DynamicColorBuilder`; Meridian Purple seed fallback |
 | iOS | Cupertino | `CupertinoThemeData`, Meridian Purple primary; structurally complete, pending physical-device validation |
 | Desktop (macOS, Windows, Linux) | Static Material 3 | Fixed `MeridianColors.brandSeed`; no dynamic color |
 

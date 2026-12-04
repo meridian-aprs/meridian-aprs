@@ -272,7 +272,6 @@ if (!kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
 
 - On Android 12+: uses `DynamicColorBuilder` wallpaper-derived schemes (passed in from `MeridianApp.build()`).
 - On Android < 12, desktop, iOS: falls back to `ColorScheme.fromSeed(seedColor: seedColor)`.
-- Applies M3 Expressive tokens via `withM3ETheme()` from the `m3e_design` package (`M3ETheme` ThemeExtension covering colors, typography, shapes, spacing, motion).
 - Applies M3 Expressive rounded shape ramp (sm=20px, md=28px) to `cardTheme`, `bottomSheetTheme`, `dialogTheme`, `floatingActionButtonTheme`.
 
 `DynamicColorBuilder` wraps `MaterialApp` at the app root in `MeridianApp.build()`. It returns null schemes on platforms that don't support dynamic color — `buildAndroidTheme` handles this via the seed fallback.
@@ -676,7 +675,7 @@ The APRS-IS passcode migrated from plaintext SharedPreferences to `SecureCredent
 | `drift` / `drift_flutter` | Type-safe SQLite persistence for stations, position history, packets, conversations, messages, and bulletins; multi-isolate via `DriftIsolate` + `IsolateNameServer` (added v0.19, ADR-067) |
 | `shared_preferences` | Flat settings, onboarding state, group subscriptions, beaconing config (structured/volumetric data moved to drift in v0.19) |
 | `dynamic_color` | Android 12+ wallpaper-derived ColorScheme |
-| `m3e_design` | M3 Expressive ThemeExtension (shapes, spacing, motion, typography tokens) |
+| `material_ui` / `cupertino_ui` | Material and Cupertino widget libraries, imported in place of `package:flutter/material.dart` / `cupertino.dart` (ADR-072) |
 | `flutter_m3shapes` | M3 Expressive shape widgets (M3Container) |
 
 No third-party APRS or AX.25 libraries — parsing is implemented in-house in the Packet Core.

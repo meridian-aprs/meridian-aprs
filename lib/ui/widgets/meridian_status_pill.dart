@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/transport/aprs_transport.dart' show ConnectionStatus;
 import '../../theme/meridian_colors.dart';

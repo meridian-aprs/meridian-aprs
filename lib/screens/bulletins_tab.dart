@@ -7,7 +7,7 @@
 /// empty in PR 3 — `OutgoingBulletin` CRUD lands in PR 4.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
