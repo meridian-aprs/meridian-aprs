@@ -88,6 +88,11 @@ class MessageEntry {
   MessageStatus status;
   int retryCount;
 
+  /// When this outgoing entry was last put on the air (first send, retry or
+  /// manual resend) in this session; null if not sent since the app started.
+  /// Decides which entry an ACK/REJ refers to when wrapped IDs collide.
+  DateTime? lastSentAt;
+
   /// Returns true when this incoming message was addressed to a different SSID
   /// of the operator's callsign (i.e., cross-SSID capture).
   ///
@@ -429,7 +434,7 @@ class MessageService extends ChangeNotifier {
     conv.messages.add(entry);
     conv.lastActivity = _clock();
 
-    await _transmitMessage(peer, text, wireId);
+    await _transmitEntry(entry, peer);
     _scheduleRetry(entry, peer, attempt: 0);
     notifyListeners();
     await _persistNewEntry(conv, entry);
@@ -472,9 +477,7 @@ class MessageService extends ChangeNotifier {
         entry.retryCount = 0;
         notifyListeners();
         await _persistStatus(entry);
-        if (entry.wireId != null) {
-          await _transmitMessage(peer, entry.text, entry.wireId!);
-        }
+        await _transmitEntry(entry, peer);
         _scheduleRetry(entry, peer, attempt: 0);
         break;
       }
@@ -715,24 +718,30 @@ class MessageService extends ChangeNotifier {
 
   /// The outgoing entry in [conv] that an ACK/REJ for [wireId] refers to.
   /// Our IDs wrap at 999, so several entries to the same peer can share one.
-  /// Prefer the newest entry still awaiting an answer (pending/retrying) —
-  /// that is the transmission on the air, even when it is an older message
-  /// that was manually resent. Otherwise fall back to the newest entry with
-  /// the ID, so a duplicate ACK for a settled message is a no-op.
+  /// The reply belongs to the entry most recently put on the air (first send,
+  /// retry or manual resend): that stays true after it settles, so a repeat
+  /// ACK/REJ lands on the same entry and is a no-op rather than settling a
+  /// different one. Entries not sent this session (restored from history)
+  /// fall back to list order, newest first.
   static MessageEntry? _latestOutgoingWithWireId(
     Conversation conv,
     String wireId,
   ) {
-    MessageEntry? newest;
+    MessageEntry? best;
     for (final entry in conv.messages.reversed) {
       if (!entry.isOutgoing || entry.wireId != wireId) continue;
-      if (entry.status == MessageStatus.pending ||
-          entry.status == MessageStatus.retrying) {
-        return entry;
+      if (best == null) {
+        best = entry;
+        continue;
       }
-      newest ??= entry;
+      final sent = entry.lastSentAt;
+      final bestSent = best.lastSentAt;
+      // Strictly later wins, so ties keep the newer (later in list) entry.
+      if (sent != null && (bestSent == null || sent.isAfter(bestSent))) {
+        best = entry;
+      }
     }
-    return newest;
+    return best;
   }
 
   // ---------------------------------------------------------------------------
@@ -827,9 +836,7 @@ class MessageService extends ChangeNotifier {
       _persistStatus(entry); // ignore: unawaited_futures
       notifyListeners();
 
-      if (entry.wireId != null) {
-        await _transmitMessage(peer, entry.text, entry.wireId!);
-      }
+      await _transmitEntry(entry, peer);
       _scheduleRetry(entry, peer, attempt: attempt + 1);
     });
   }
@@ -838,16 +845,17 @@ class MessageService extends ChangeNotifier {
   // Internal — TX helpers
   // ---------------------------------------------------------------------------
 
-  Future<void> _transmitMessage(
-    String toCallsign,
-    String text,
-    String wireId,
-  ) async {
+  /// Transmit an outgoing [entry] to [toCallsign] and record when it went
+  /// out, so ACK/REJ resolution can find the transmission on the air.
+  Future<void> _transmitEntry(MessageEntry entry, String toCallsign) async {
+    final wireId = entry.wireId;
+    if (wireId == null) return;
+    entry.lastSentAt = _clock();
     final line = AprsEncoder.encodeMessage(
       fromCallsign: _settings.callsign.isEmpty ? 'NOCALL' : _settings.callsign,
       fromSsid: _settings.ssid,
       toCallsign: toCallsign,
-      text: text,
+      text: entry.text,
       messageId: wireId,
     );
     await _tx.sendLine(line);

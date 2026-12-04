@@ -2031,9 +2031,11 @@ with `insertOrReplace`. Three failures followed:
 - **Unique storage key.** The stored `localId` is a fresh unique value per received message, separate
   from the dedupe key. Existing rows keep their old IDs; no schema change or migration is needed
   (`message_entries.id` is free text).
-- **ACK/REJ resolution.** Match the newest outgoing entry with the given ID that is still pending or
-  retrying (a manually resent older message is the one on the air), else the newest entry with that ID;
-  an ACK for an entry that is already acked is a no-op. `_seenAcks` is removed.
+- **ACK/REJ resolution.** Each outgoing entry records when it was last put on the air (first send,
+  retry or manual resend). An ACK/REJ goes to the entry with that ID transmitted most recently, so a
+  manually resent older message wins over a newer one sharing a wrapped ID, and a repeat ACK/REJ keeps
+  landing on the same entry (a no-op once settled) instead of settling a different one. Entries not sent
+  this session fall back to newest-first. `_seenAcks` is removed.
 
 ### Rejected alternatives
 

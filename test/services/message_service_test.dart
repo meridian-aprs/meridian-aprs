@@ -940,6 +940,9 @@ void main() {
       await f.service.resendMessage(outgoing[0].localId, 'KB1XYZ');
 
       await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :ack001');
+      // The same ACK again (e.g. heard on RF and via APRS-IS) must stay with
+      // the resent message, not settle the newer failed one.
+      await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :ack001');
 
       expect(outgoing.map((m) => m.status), [
         MessageStatus.acked,
