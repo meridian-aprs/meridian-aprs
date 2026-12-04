@@ -9,7 +9,7 @@
 /// similar when they need long-press/right-click menus (direct context menu).
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ChatBubble extends StatelessWidget {
   const ChatBubble({

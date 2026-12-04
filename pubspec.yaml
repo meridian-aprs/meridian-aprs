@@ -17,8 +17,7 @@ dependencies:
   shared_preferences: ^2.3.0
   provider: ^6.1.0
   flutter_libserialport: ^0.6.0
-  dynamic_color: ^1.8.1
-  m3e_design: ^0.1.0
+  dynamic_color: ^2.1.0
   flutter_m3shapes: ^1.0.0
   animations: ^2.0.11
   material_symbols_icons: ^4.2928.1
@@ -37,12 +36,14 @@ dependencies:
   path_provider: ^2.1.5
   url_launcher: ^6.3.2
   live_activities: ^2.4.7
-  flutter_local_notifications: ^21.0.0
+  flutter_local_notifications: ^22.3.3
   local_notifier: ^0.1.6
   flutter_svg: ^2.2.4
   flutter_secure_storage: ^9.2.2
-  drift: ^2.33.0
+  drift: ^2.35.4
   drift_flutter: ^0.3.0
+  material_ui: ^1.12.0
+  cupertino_ui: ^1.1.7
 
 dev_dependencies:
   flutter_test:
@@ -52,7 +53,7 @@ dev_dependencies:
   fake_async: ^1.3.2
   flutter_launcher_icons: ^0.14.4
   flutter_native_splash: ^2.4.0
-  drift_dev: ^2.33.0
+  drift_dev: ^2.35.0
   build_runner: ^2.4.12
 
 flutter:
