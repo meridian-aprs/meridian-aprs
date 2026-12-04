@@ -118,19 +118,23 @@ class TxService extends ChangeNotifier {
   /// this. Used by v0.17 group-message / bulletin send.
   ///
   /// No-op when the user is unlicensed — TX is unconditionally blocked.
-  Future<void> sendLine(
+  ///
+  /// Returns whether the line was handed to a connection: false when TX is
+  /// unlicensed or no suitable connection is live.
+  Future<bool> sendLine(
     String aprsLine, {
     ConnectionType? forceVia,
     List<String>? digipeaterPath,
   }) async {
     if (!_settings.isLicensed) {
       _rejectUnlicensed('TX');
-      return;
+      return false;
     }
     final conn = _effectiveConnection(forceVia: forceVia);
-    if (conn == null) return;
+    if (conn == null) return false;
     await conn.sendLine(aprsLine, digipeaterPath: digipeaterPath);
     onSent?.call(aprsLine, _packetSourceFor(conn.type));
+    return true;
   }
 
   /// Send a bulletin packet honoring the per-bulletin transport flags. Unlike

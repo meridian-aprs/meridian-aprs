@@ -111,11 +111,14 @@ class _RecordingTxService extends TxService {
   final List<String> _log;
 
   @override
-  Future<void> sendLine(
+  Future<bool> sendLine(
     String line, {
     ConnectionType? forceVia,
     List<String>? digipeaterPath,
-  }) async => _log.add(line);
+  }) async {
+    _log.add(line);
+    return true;
+  }
 }
 
 // Helper: shove an APRS-IS message line through the ingest pipeline.

@@ -438,8 +438,10 @@ Retry scheduler (per pending outbound message):
 
 Inbound handling:
 - Subscribes to `StationService.packetStream`, filters `MessagePacket` addressed to `_settings.fullAddress`
-- ACK/REJ lines routed to the appropriate pending message
-- Duplicate detection via `Set<String>` keyed `"sourceCallsign:wireId"` — same pair is ignored
+- ACK/REJ lines routed to the outgoing message with that wire ID most recently put on the air (`MessageEntry.lastSendSeq`, a per-session counter set on send, retry and resend only when `TxService.sendLine` reports the line was handed to a connection; newest-first for entries not sent this session). IDs wrap at 999; a repeat ACK lands on the same entry and is a no-op
+- Every copy of an exact-match message with an ID is ACKed, duplicates included; repeat ACKs for the same `source:wireId` are paced ≥ 10 s apart
+- Duplicate suppression is time-windowed (`Map<key, expiry>`): `source + wireId + text` for 30 min (sliding), or `source + text` for 30 s when there is no ID; group keys are scoped by group name. Seeded from recent history on `loadHistory()` — see ADR-071
+- Stored `localId` is unique per received message and deliberately distinct from the dedupe key, so a reused wire ID never overwrites an earlier row
 
 Message ID counter:
 - SharedPreferences key `message_id_counter` (int); incremented per send; wraps 999 → 001

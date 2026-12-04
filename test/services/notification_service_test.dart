@@ -132,11 +132,11 @@ class _SilentTxService extends TxService {
   _SilentTxService(super.registry, super.settings);
 
   @override
-  Future<void> sendLine(
+  Future<bool> sendLine(
     String line, {
     ConnectionType? forceVia,
     List<String>? digipeaterPath,
-  }) async {}
+  }) async => true;
 }
 
 // ---------------------------------------------------------------------------
