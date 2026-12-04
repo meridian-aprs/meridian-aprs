@@ -2031,8 +2031,10 @@ with `insertOrReplace`. Three failures followed:
 - **Unique storage key.** The stored `localId` is a fresh unique value per received message, separate
   from the dedupe key. Existing rows keep their old IDs; no schema change or migration is needed
   (`message_entries.id` is free text).
-- **ACK/REJ resolution.** Each outgoing entry records when it was last put on the air (first send,
-  retry or manual resend). An ACK/REJ goes to the entry with that ID transmitted most recently, so a
+- **ACK/REJ resolution.** Each outgoing entry records the order in which it was last put on the air
+  (first send, retry or manual resend), using a per-session counter rather than the clock so equal
+  timestamps cannot tie, and only when `TxService.sendLine` reports the line was handed to a connection
+  (it returns false when unlicensed or offline). An ACK/REJ goes to the entry with that ID transmitted most recently, so a
   manually resent older message wins over a newer one sharing a wrapped ID, and a repeat ACK/REJ keeps
   landing on the same entry (a no-op once settled) instead of settling a different one. Entries not sent
   this session fall back to newest-first. `_seenAcks` is removed.

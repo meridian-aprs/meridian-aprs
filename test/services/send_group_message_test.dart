@@ -32,12 +32,13 @@ class _CapturingTxService extends TxService {
   final List<_SendCapture> sends;
 
   @override
-  Future<void> sendLine(
+  Future<bool> sendLine(
     String aprsLine, {
     ConnectionType? forceVia,
     List<String>? digipeaterPath,
   }) async {
     sends.add(_SendCapture(aprsLine, digipeaterPath, forceVia));
+    return true;
   }
 }
 

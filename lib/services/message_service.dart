@@ -88,10 +88,11 @@ class MessageEntry {
   MessageStatus status;
   int retryCount;
 
-  /// When this outgoing entry was last put on the air (first send, retry or
-  /// manual resend) in this session; null if not sent since the app started.
-  /// Decides which entry an ACK/REJ refers to when wrapped IDs collide.
-  DateTime? lastSentAt;
+  /// Order in which this outgoing entry was last actually handed to a
+  /// connection (first send, retry or manual resend) in this session; higher
+  /// is more recent, null if not sent since the app started. Decides which
+  /// entry an ACK/REJ refers to when wrapped IDs collide.
+  int? lastSendSeq;
 
   /// Returns true when this incoming message was addressed to a different SSID
   /// of the operator's callsign (i.e., cross-SSID capture).
@@ -198,6 +199,9 @@ class MessageService extends ChangeNotifier {
 
   // Disambiguates inbound localIds created within the same microsecond.
   int _inboundSeq = 0;
+
+  /// Monotonic counter behind [MessageEntry.lastSendSeq].
+  int _sendSeq = 0;
 
   StreamSubscription<AprsPacket>? _incomingSub;
 
@@ -734,10 +738,9 @@ class MessageService extends ChangeNotifier {
         best = entry;
         continue;
       }
-      final sent = entry.lastSentAt;
-      final bestSent = best.lastSentAt;
-      // Strictly later wins, so ties keep the newer (later in list) entry.
-      if (sent != null && (bestSent == null || sent.isAfter(bestSent))) {
+      final sent = entry.lastSendSeq;
+      final bestSent = best.lastSendSeq;
+      if (sent != null && (bestSent == null || sent > bestSent)) {
         best = entry;
       }
     }
@@ -845,12 +848,14 @@ class MessageService extends ChangeNotifier {
   // Internal — TX helpers
   // ---------------------------------------------------------------------------
 
-  /// Transmit an outgoing [entry] to [toCallsign] and record when it went
-  /// out, so ACK/REJ resolution can find the transmission on the air.
+  /// Transmit an outgoing [entry] to [toCallsign]. If the line was actually
+  /// handed to a connection, record its send order so ACK/REJ resolution can
+  /// find the transmission on the air; a send dropped (unlicensed, offline)
+  /// leaves the entry's previous order untouched.
   Future<void> _transmitEntry(MessageEntry entry, String toCallsign) async {
     final wireId = entry.wireId;
     if (wireId == null) return;
-    entry.lastSentAt = _clock();
+    final seq = ++_sendSeq;
     final line = AprsEncoder.encodeMessage(
       fromCallsign: _settings.callsign.isEmpty ? 'NOCALL' : _settings.callsign,
       fromSsid: _settings.ssid,
@@ -858,7 +863,7 @@ class MessageService extends ChangeNotifier {
       text: entry.text,
       messageId: wireId,
     );
-    await _tx.sendLine(line);
+    if (await _tx.sendLine(line)) entry.lastSendSeq = seq;
   }
 
   Future<void> _transmitAck(String toCallsign, String wireId) async {

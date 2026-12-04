@@ -36,6 +36,7 @@ class _Fixture {
     required this.bulletins,
     required this.db,
     required this.prefs,
+    required this.tx,
   });
 
   final MessageService service;
@@ -46,6 +47,7 @@ class _Fixture {
   final BulletinService bulletins;
   final MeridianDatabase db;
   final SharedPreferences prefs;
+  final _RecordingTxService tx;
 
   /// [clock] is shared by the station and message services so packet
   /// timestamps and the dedupe window move together. Pass an existing [db]
@@ -114,6 +116,7 @@ class _Fixture {
       bulletins: bulletins,
       db: database,
       prefs: prefs,
+      tx: txService,
     );
   }
 }
@@ -123,12 +126,20 @@ class _RecordingTxService extends TxService {
   _RecordingTxService(super.registry, super.settings, this._log);
   final List<String> _log;
 
+  /// When false, behaves like an unlicensed or offline TxService: the line
+  /// is dropped and sendLine reports it was not dispatched.
+  bool dispatch = true;
+
   @override
-  Future<void> sendLine(
+  Future<bool> sendLine(
     String line, {
     ConnectionType? forceVia,
     List<String>? digipeaterPath,
-  }) async => _log.add(line);
+  }) async {
+    if (!dispatch) return false;
+    _log.add(line);
+    return true;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -948,6 +959,53 @@ void main() {
         MessageStatus.acked,
         MessageStatus.failed,
       ]);
+    });
+
+    test('a resend at the same clock reading as a newer send still wins the '
+        'ACK', () async {
+      final clock = _FakeClock(); // never advanced: every send ties
+      final f = await _Fixture.create(clock: clock.call, initialCounter: 0);
+
+      await f.service.sendMessage('KB1XYZ', 'Older'); // {001
+      await f.prefs.setInt('message_id_counter', 0);
+      await f.service.sendMessage('KB1XYZ', 'Newer'); // {001 again
+      final outgoing = f.service
+          .conversationWith('KB1XYZ')!
+          .messages
+          .where((m) => m.isOutgoing)
+          .toList();
+      for (final m in outgoing) {
+        m.status = MessageStatus.failed;
+      }
+      await f.service.resendMessage(outgoing[0].localId, 'KB1XYZ');
+
+      await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :ack001');
+
+      expect(outgoing.map((m) => m.status), [
+        MessageStatus.acked,
+        MessageStatus.failed,
+      ]);
+    });
+
+    test('a send that never went out does not take the ACK from one that '
+        'did', () async {
+      final f = await _Fixture.create(initialCounter: 0);
+
+      await f.service.sendMessage('KB1XYZ', 'On air'); // {001, dispatched
+      await f.prefs.setInt('message_id_counter', 0);
+      f.tx.dispatch = false; // e.g. link dropped
+      await f.service.sendMessage('KB1XYZ', 'Dropped'); // {001, not sent
+
+      await f.stationService.ingestLine('KB1XYZ>APMDN0::W1AW-9   :ack001');
+
+      final outgoing = f.service
+          .conversationWith('KB1XYZ')!
+          .messages
+          .where((m) => m.isOutgoing)
+          .toList();
+      expect(outgoing.map((m) => m.text), ['On air', 'Dropped']);
+      expect(outgoing[0].status, MessageStatus.acked);
+      expect(outgoing[1].status, isNot(MessageStatus.acked));
     });
 
     test(
