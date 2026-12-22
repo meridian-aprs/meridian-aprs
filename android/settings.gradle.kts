@@ -19,8 +19,14 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "8.11.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.2.20" apply false
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
 include(":app")
+
+// Serial is desktop-only, but Flutter still builds flutter_libserialport for Android, and its
+// build script calls jcenter(), which Gradle 9 removed. Build a no-op stub instead. Remove this
+// (and android/stubs/) once upstream supports Gradle 9:
+// https://github.com/jpnurmi/flutter_libserialport/issues/142
+project(":flutter_libserialport").projectDir = file("stubs/flutter_libserialport")

@@ -11,7 +11,7 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  flutter_map: ^8.2.2
+  flutter_map: ^8.4.0
   latlong2: ^0.9.1
   intl: ^0.20.2
   shared_preferences: ^2.3.0
