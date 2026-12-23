@@ -2117,4 +2117,42 @@ script. Serial is desktop-only (ADR-016), but Flutter builds the plugin for Andr
 - USB serial on Android would need the stub removed first.
 - Remove the stub once upstream supports Gradle 9 (jpnurmi/flutter_libserialport#142).
 - `android.builtInKotlin=false` and `android.newDsl=false` stay set. Flutter warns that a future version
-  will require built-in Kotlin, for both the app and `flutter_foreground_task`.
+  will require built-in Kotlin, for both the app and `flutter_foreground_task`. (Built-in Kotlin was
+  adopted in ADR-074; `android.newDsl=false` remains.)
+
+---
+
+## ADR-074: Built-in Kotlin on Android, with `flutter_foreground_task` 11
+
+**Date:** 2026-12-23
+**Status:** Accepted
+**Milestone:** v0.22 — Polish & A11y (#151)
+**Related:** ADR-073 (Gradle 9 / AGP 9)
+
+### Context
+
+Flutter 3.50 warns that applying the Kotlin Gradle Plugin (KGP) "will cause build failures in future
+versions of Flutter", for both the app and `flutter_foreground_task` 8.17.0. ADR-073 kept
+`android.builtInKotlin=false` so that the Gradle 9 move could ship. `flutter_foreground_task` migrated
+to AGP's built-in Kotlin in 11.0.0.
+
+### Decision
+
+- Upgrade `flutter_foreground_task` from 8.17.0 to 11.0.3. Its only Dart API break in that range is the
+  9.0.0 change to `TaskHandler.onDestroy(DateTime timestamp, bool isTimeout)`. `MeridianConnectionTask`
+  takes the new parameter and ignores it, because cleanup is the same either way.
+- Stop applying `kotlin-android` in `android/app/build.gradle.kts`. The `kotlin { compilerOptions }` block
+  stays, because built-in Kotlin still provides it.
+- Keep `org.jetbrains.kotlin.android` in `android/settings.gradle.kts` with `apply false`, as Flutter's own
+  app template does. That line only pins the Kotlin version. Without it the build falls back to AGP's
+  bundled Kotlin (2.4.10), which is below Flutter's 2.4.20 floor.
+- Set `android.builtInKotlin=true` explicitly in `android/gradle.properties`. If the flag is missing,
+  Flutter's migrator adds `android.builtInKotlin=false` back during the next build.
+
+### Consequences
+
+- Android builds print no KGP warnings.
+- The manifest's `com.pravera.flutter_foreground_task.service.ForegroundService` entry is unchanged in 11.x.
+- Any future Android plugin that still applies KGP will break the build, and will need an upgrade, a
+  stub like the one in ADR-073, or a fork.
+- `android.newDsl=false` is still set, and moving off it is separate work.
