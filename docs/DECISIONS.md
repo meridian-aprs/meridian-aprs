@@ -2144,8 +2144,9 @@ to AGP's built-in Kotlin in 11.0.0.
 - Stop applying `kotlin-android` in `android/app/build.gradle.kts`. The `kotlin { compilerOptions }` block
   stays, because built-in Kotlin still provides it.
 - Keep `org.jetbrains.kotlin.android` in `android/settings.gradle.kts` with `apply false`, as Flutter's own
-  app template does. That line only pins the Kotlin version. Without it the build falls back to AGP's
-  bundled Kotlin (2.4.10), which is below Flutter's 2.4.20 floor.
+  app template does. That line only pins the Kotlin version (2.4.20, the version Flutter 3.50.1's
+  template uses). In a test build without it, Flutter reported Kotlin 2.4.10 and warned that support
+  for that version "will soon be dropped".
 - Set `android.builtInKotlin=true` explicitly in `android/gradle.properties`. If the flag is missing,
   Flutter's migrator adds `android.builtInKotlin=false` back during the next build.
 
