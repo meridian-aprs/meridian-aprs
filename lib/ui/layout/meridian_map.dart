@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -155,12 +155,10 @@ class MeridianMap extends StatelessWidget {
               ),
             ),
             const _ScaleBarLayer(),
-            RichAttributionWidget(
-              attributions: [
-                TextSourceAttribution('Stadia Maps'),
-                TextSourceAttribution('OpenMapTiles'),
-                TextSourceAttribution('OpenStreetMap contributors'),
-              ],
+            ExpandableAttributionLayer(
+              expandedBuilder: (_) => const Text(
+                '© Stadia Maps  © OpenMapTiles  © OpenStreetMap contributors',
+              ),
             ),
           ],
         ),

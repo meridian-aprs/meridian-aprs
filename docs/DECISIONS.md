@@ -2050,3 +2050,71 @@ with `insertOrReplace`. Three failures followed:
 - `lib/services/message_service.dart` — `_handleDirect`, `_handleGroup`, `_isDuplicateInbound`,
   `_ackInbound`, `_latestOutgoingWithWireId`, `_seedInboundDedupeFromHistory`
 - `test/services/message_service_test.dart` — group "inbound duplicates and re-ACK (#135, #136)"
+
+---
+
+## ADR-072: Flutter 3.50 — import Material/Cupertino from `material_ui` / `cupertino_ui`
+
+**Date:** 2026-12-04
+**Status:** Accepted
+**Milestone:** v0.22 — Polish & A11y (#146)
+**Related:** ADR-018 (desktop theme tier), `docs/THEME_PLATFORM_STRATEGY.md`
+
+### Context
+
+Flutter 3.47 deprecated `package:flutter/material.dart` and `package:flutter/cupertino.dart` in favour
+of the separately published `material_ui` and `cupertino_ui` packages (same authors, BSD-3-Clause).
+CI moved to Flutter 3.50.1 in #146, where `flutter analyze` reported ~99 deprecation infos and exits
+non-zero, failing CI.
+
+The two libraries define their own types (`ThemeData`, `ColorScheme`, `MaterialApp`, …). They do not
+interoperate with packages that still import `package:flutter/material.dart`: such a package's
+`ThemeData` cannot be passed to `material_ui`'s `MaterialApp`.
+
+### Decision
+
+- Import `package:material_ui/material_ui.dart` and `package:cupertino_ui/cupertino_ui.dart`
+  everywhere in `lib/` and `test/`. `GlobalMaterialLocalizations` / `GlobalCupertinoLocalizations` come
+  from those packages; only `GlobalWidgetsLocalizations` still comes from `flutter_localizations`.
+- Upgrade `dynamic_color` to 2.x, which has moved to `material_ui`.
+- Remove `m3e_design`. Its only use was `withM3ETheme()`, which attached an `M3ETheme` extension that
+  no code read; the visible expressive shapes were already set directly in `buildAndroidTheme`. Its
+  latest release still uses `package:flutter/material.dart`, so it cannot be combined with
+  `material_ui`. No visual change.
+- Replace flutter_map's deprecated `RichAttributionWidget` (Material-based) with
+  `ExpandableAttributionLayer`, with the same three attributions.
+
+### Consequences
+
+- New dependencies must support `material_ui` if their API exposes Material types; check before adding.
+- `flutter_m3shapes` stays declared but is not imported anywhere; revisit it if expressive shape
+  widgets are adopted.
+
+---
+
+## ADR-073: Gradle 9 / AGP 9, with a no-op Android stub for `flutter_libserialport`
+
+**Date:** 2026-12-22
+**Status:** Accepted
+**Milestone:** v0.22 — Polish & A11y (#146)
+**Related:** ADR-016 (`flutter_libserialport`), ADR-072 (Flutter 3.50)
+
+### Context
+
+Flutter 3.50.1 refuses to build Android below Gradle 9.3.1, AGP 9.1.1 or Kotlin 2.4.10. Gradle 9 removed
+`jcenter()`, which `flutter_libserialport` 0.6.0 (the latest release) still calls in its Android build
+script. Serial is desktop-only (ADR-016), but Flutter builds the plugin for Android regardless.
+
+### Decision
+
+- Move to Gradle 9.5.0, AGP 9.3.1 and Kotlin 2.4.20, the versions Flutter 3.50.1's app template uses.
+- In `android/settings.gradle.kts`, point the `:flutter_libserialport` project at
+  `android/stubs/flutter_libserialport`, a library containing only a no-op plugin class.
+
+### Consequences
+
+- Android APKs no longer include the unused native `libserialport` library. Desktop is unaffected.
+- USB serial on Android would need the stub removed first.
+- Remove the stub once upstream supports Gradle 9 (jpnurmi/flutter_libserialport#142).
+- `android.builtInKotlin=false` and `android.newDsl=false` stay set. Flutter warns that a future version
+  will require built-in Kotlin, for both the app and `flutter_foreground_task`.

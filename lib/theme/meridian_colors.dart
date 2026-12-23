@@ -5,7 +5,7 @@
 // Seed: #4D1D8C (Boosted purple)
 // Derived tonal palettes + harmonized neutrals + fixed semantic colors.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Meridian brand color tokens.
 ///

@@ -36,16 +36,14 @@ Meridian uses a **three-tier platform theme architecture**. Each platform tier h
 
 ### M3 Expressive Layer
 
-- `m3e_design` package provides the M3 Expressive `ThemeExtension` — covering expressive shape tokens, spacing ramps, motion durations/easings, and typography variants.
-- Applied via `.toM3EThemeData()` on the resolved `ColorScheme`, whether dynamic or seed-based.
-- Expressive shapes (`flutter_m3shapes`) applied to cards, bottom sheets, FABs, and dialogs.
+- The M3 Expressive round shape ramp (sm=20, md=28) is applied directly in `buildAndroidTheme` to cards, bottom sheets, FABs, dialogs, and menus, on the resolved `ColorScheme` whether dynamic or seed-based.
+- The `m3e_design` token extension was removed in ADR-072: nothing read it, and it does not support `material_ui`.
 
 ### Packages
 
 | Package | Purpose |
 |---|---|
 | `dynamic_color` | Reads Android 12+ wallpaper-derived ColorScheme |
-| `m3e_design` | M3 Expressive tokens (ThemeExtension) |
 | `flutter_m3shapes` | M3 Expressive shape library |
 
 ### Seed Color Setting (Fallback + User Preference)

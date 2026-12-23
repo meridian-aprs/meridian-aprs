@@ -5060,10 +5060,7 @@ final class $$StationsTableReferences
   _positionHistoryRefsTable(_$MeridianDatabase db) =>
       MultiTypedResultKey.fromTable(
         db.positionHistory,
-        aliasName: $_aliasNameGenerator(
-          db.stations.callsign,
-          db.positionHistory.callsign,
-        ),
+        aliasName: 'stations__callsign__position_history__callsign',
       );
 
   $$PositionHistoryTableProcessedTableManager get positionHistoryRefs {
@@ -5422,7 +5419,7 @@ class $$StationsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$StationsTable, StationRow>(table),
                   $$StationsTableReferences(db, table, e),
                 ),
               )
@@ -5437,10 +5434,11 @@ class $$StationsTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (positionHistoryRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       StationRow,
                       $StationsTable,
-                      PositionHistoryRow
+                      PositionHistoryRow,
+                      $PositionHistoryTable
                     >(
                       currentTable: table,
                       referencedTable: $$StationsTableReferences
@@ -5450,10 +5448,8 @@ class $$StationsTableTableManager
                         table,
                         p0,
                       ).positionHistoryRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where(
-                            (e) => e.callsign == item.callsign,
-                          ),
+                      currentColumn: 'callsign',
+                      referencedColumn: 'callsign',
                       typedResults: items,
                     ),
                 ];
@@ -5509,9 +5505,7 @@ final class $$PositionHistoryTableReferences
   );
 
   static $StationsTable _callsignTable(_$MeridianDatabase db) =>
-      db.stations.createAlias(
-        $_aliasNameGenerator(db.positionHistory.callsign, db.stations.callsign),
-      );
+      db.stations.createAlias('position_history__callsign__stations__callsign');
 
   $$StationsTableProcessedTableManager get callsign {
     final $_column = $_itemColumn<String>('callsign')!;
@@ -5738,7 +5732,7 @@ class $$PositionHistoryTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$PositionHistoryTable, PositionHistoryRow>(table),
                   $$PositionHistoryTableReferences(db, table, e),
                 ),
               )
@@ -6047,7 +6041,16 @@ class $$PacketsTableTableManager
                 sourceChannel: sourceChannel,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$PacketsTable, PacketRow>(table),
+                  BaseReferences<_$MeridianDatabase, $PacketsTable, PacketRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -6100,10 +6103,8 @@ final class $$ConversationsTableReferences
   _messageEntriesRefsTable(_$MeridianDatabase db) =>
       MultiTypedResultKey.fromTable(
         db.messageEntries,
-        aliasName: $_aliasNameGenerator(
-          db.conversations.peerCallsign,
-          db.messageEntries.conversationPeer,
-        ),
+        aliasName:
+            'conversations__peer_callsign__message_entries__conversation_peer',
       );
 
   $$MessageEntriesTableProcessedTableManager get messageEntriesRefs {
@@ -6301,7 +6302,7 @@ class $$ConversationsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$ConversationsTable, ConversationRow>(table),
                   $$ConversationsTableReferences(db, table, e),
                 ),
               )
@@ -6316,10 +6317,11 @@ class $$ConversationsTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (messageEntriesRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       ConversationRow,
                       $ConversationsTable,
-                      MessageEntryRow
+                      MessageEntryRow,
+                      $MessageEntriesTable
                     >(
                       currentTable: table,
                       referencedTable: $$ConversationsTableReferences
@@ -6330,10 +6332,8 @@ class $$ConversationsTableTableManager
                             table,
                             p0,
                           ).messageEntriesRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where(
-                            (e) => e.conversationPeer == item.peerCallsign,
-                          ),
+                      currentColumn: 'peer_callsign',
+                      referencedColumn: 'conversation_peer',
                       typedResults: items,
                     ),
                 ];
@@ -6406,10 +6406,7 @@ final class $$MessageEntriesTableReferences
 
   static $ConversationsTable _conversationPeerTable(_$MeridianDatabase db) =>
       db.conversations.createAlias(
-        $_aliasNameGenerator(
-          db.messageEntries.conversationPeer,
-          db.conversations.peerCallsign,
-        ),
+        'message_entries__conversation_peer__conversations__peer_callsign',
       );
 
   $$ConversationsTableProcessedTableManager get conversationPeer {
@@ -6768,7 +6765,7 @@ class $$MessageEntriesTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$MessageEntriesTable, MessageEntryRow>(table),
                   $$MessageEntriesTableReferences(db, table, e),
                 ),
               )
@@ -7023,7 +7020,18 @@ class $$GroupMessageEntriesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$GroupMessageEntriesTable, GroupMessageEntryRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$MeridianDatabase,
+                    $GroupMessageEntriesTable,
+                    GroupMessageEntryRow
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7402,7 +7410,16 @@ class $$BulletinsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$BulletinsTable, BulletinRow>(table),
+                  BaseReferences<
+                    _$MeridianDatabase,
+                    $BulletinsTable,
+                    BulletinRow
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7725,7 +7742,18 @@ class $$OutgoingBulletinsTableTableManager
                 enabled: enabled,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$OutgoingBulletinsTable, OutgoingBulletinRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$MeridianDatabase,
+                    $OutgoingBulletinsTable,
+                    OutgoingBulletinRow
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7983,7 +8011,19 @@ class $$TelemetryDefinitionsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $TelemetryDefinitionsTable,
+                    TelemetryDefinitionRow
+                  >(table),
+                  BaseReferences<
+                    _$MeridianDatabase,
+                    $TelemetryDefinitionsTable,
+                    TelemetryDefinitionRow
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
