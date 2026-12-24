@@ -32,9 +32,29 @@ class AprsIsConnection extends MeridianConnection {
   ConnectionCredentials? _credentials;
   StreamSubscription<ConnectionStatus>? _stateSub;
 
-  static const _kBeaconingKey = 'beacon_enabled_aprs_is';
+  static final _kBeaconingKey = ConnectionType.aprsIs.beaconingPrefsKey;
   static const _kAutoConnectKey = 'aprs_is_auto_connect';
   static const _kServerOverrideKey = 'aprs_is_server_override';
+
+  /// Whether the user last chose to have APRS-IS connected, read directly from
+  /// [prefs] for callers without an [AprsIsConnection] (background isolate).
+  static bool autoConnectFrom(SharedPreferences prefs) =>
+      prefs.getBool(_kAutoConnectKey) ?? false;
+
+  /// The configured server, read directly from [prefs]. Falls back to the
+  /// default when there is no override or it is malformed.
+  static ({String host, int port}) serverFrom(SharedPreferences prefs) =>
+      _parseServer(prefs.getString(_kServerOverrideKey)) ??
+      (host: _defaultHost, port: _defaultPort);
+
+  static ({String host, int port})? _parseServer(String? override) {
+    if (override == null) return null;
+    final colon = override.lastIndexOf(':');
+    if (colon <= 0) return null;
+    final port = int.tryParse(override.substring(colon + 1));
+    if (port == null) return null;
+    return (host: override.substring(0, colon), port: port);
+  }
 
   static const _defaultHost = 'rotate.aprs2.net';
   static const _defaultPort = 14580;
@@ -282,11 +302,9 @@ class AprsIsConnection extends MeridianConnection {
   }
 
   void _applyServerOverride(String override) {
-    final colon = override.lastIndexOf(':');
-    if (colon <= 0) return;
-    final h = override.substring(0, colon);
-    final p = int.tryParse(override.substring(colon + 1));
-    if (p != null) _transport.updateServer(host: h, port: p);
+    final server = _parseServer(override);
+    if (server == null) return;
+    _transport.updateServer(host: server.host, port: server.port);
   }
 
   /// Send a `#filter` command composed from the current viewport, active

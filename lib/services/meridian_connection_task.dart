@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
@@ -8,14 +7,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/beaconing/smart_beacon_scheduler.dart';
 import '../core/beaconing/smart_beaconing.dart';
+import '../core/connection/aprs_is_connection.dart';
+import '../core/connection/connection_credentials.dart';
+import '../core/connection/meridian_connection.dart';
 import '../core/credentials/credential_key.dart';
 import '../core/credentials/secure_credential_store.dart';
 import '../core/packet/aprs_encoder.dart';
+import '../core/transport/aprs_is_one_shot.dart';
 import '../core/util/clock.dart';
 import '../database/database_provider.dart';
 import '../database/meridian_database.dart';
 import 'beaconing_service.dart' show BeaconMode;
 import 'messaging_settings_service.dart';
+import 'station_settings_service.dart';
 
 /// Entry point called by flutter_foreground_task when the foreground service
 /// starts. Runs in the background isolate.
@@ -26,6 +30,15 @@ import 'messaging_settings_service.dart';
 void startMeridianConnectionTask() {
   FlutterForegroundTask.setTaskHandler(MeridianConnectionTask());
 }
+
+/// Signature of [sendAprsIsOneShot]; injectable for tests.
+typedef AprsIsOneShotSender =
+    Future<void> Function({
+      required String host,
+      required int port,
+      required String loginLine,
+      required String line,
+    });
 
 /// Background-isolate [TaskHandler] that keeps the Android foreground service
 /// alive and handles position beaconing while the main isolate is suspended
@@ -42,13 +55,35 @@ void startMeridianConnectionTask() {
 /// [SharedPreferences] on each beacon so changes propagate immediately on the
 /// next fire.
 ///
-/// **TCP transmission:** Each beacon opens a short-lived TCP connection to
-/// `rotate.aprs2.net:14580`, logs in, sends the packet, and closes. This is
-/// independent of the main isolate's APRS-IS socket.
+/// **Transmission (ADR-075):** All connections live on the main isolate, so
+/// each packet is handed over by IPC and sent through `TxService`. If the main
+/// isolate doesn't answer (the user swiped the app away, but the service
+/// outlives it) packets bound for APRS-IS go out over a short-lived socket.
 class MeridianConnectionTask extends TaskHandler {
-  MeridianConnectionTask({Clock clock = DateTime.now}) : _clock = clock;
+  MeridianConnectionTask({
+    Clock clock = DateTime.now,
+    void Function(Object data)? sendToMain,
+    SecureCredentialStore? credentialStore,
+    AprsIsOneShotSender oneShotSender = sendAprsIsOneShot,
+    Duration ackTimeout = const Duration(seconds: 10),
+  }) : _clock = clock,
+       _sendToMain = sendToMain ?? FlutterForegroundTask.sendDataToMain,
+       _credentialStore = credentialStore,
+       _oneShotSender = oneShotSender,
+       _ackTimeout = ackTimeout;
 
   final Clock _clock;
+  final void Function(Object data) _sendToMain;
+  final SecureCredentialStore? _credentialStore;
+  final AprsIsOneShotSender _oneShotSender;
+
+  /// How long the main isolate has to answer a transmit request before it is
+  /// presumed gone. Also the request's expiry, so a late main isolate can't
+  /// send a packet this isolate already sent.
+  final Duration _ackTimeout;
+
+  int _nextRequestId = 0;
+  final Map<int, Completer<bool>> _pendingAcks = {};
 
   Timer? _beaconTimer;
   Timer? _bulletinTimer;
@@ -90,6 +125,15 @@ class MeridianConnectionTask extends TaskHandler {
   @visibleForTesting
   Timer? get debugBeaconTimer => _beaconTimer;
 
+  @visibleForTesting
+  Future<void> debugSendBeacon() => _sendBeacon();
+
+  @visibleForTesting
+  Future<void> debugProcessBulletins(MeridianDatabase db) {
+    _bgDb = db;
+    return _processOutgoingBulletins();
+  }
+
   /// Bulletin scheduler tick interval in the background isolate. Matches the
   /// main-isolate `BulletinScheduler` cadence so schedule math is consistent.
   static const _bulletinTickSeconds = 30;
@@ -113,7 +157,7 @@ class MeridianConnectionTask extends TaskHandler {
     // Dart Timer because Dart Timers in the main isolate can be stretched
     // arbitrarily under Android Doze, leaving the in-isolate read watchdog
     // unable to fire (Issue #76).
-    FlutterForegroundTask.sendDataToMain({
+    _sendToMain({
       'type': 'aprs_is_liveness_check',
       'now_ms': _clock().millisecondsSinceEpoch,
     });
@@ -155,6 +199,8 @@ class MeridianConnectionTask extends TaskHandler {
         _smart = null;
         _lastBeaconTs =
             null; // Stop onRepeatEvent updating notification after handoff
+      case 'transmit_ack':
+        _pendingAcks.remove(msg['id'])?.complete(msg['accepted'] == true);
     }
   }
 
@@ -384,43 +430,18 @@ class MeridianConnectionTask extends TaskHandler {
     final callsign = (prefs.getString('user_callsign') ?? '').toUpperCase();
     if (callsign.isEmpty) return; // Not configured — skip.
 
-    final ssid = prefs.getInt('user_ssid') ?? 0;
+    if (!StationSettingsService.isLicensedFrom(prefs)) return;
 
-    // Passcode lives in the platform secure store rather than SharedPreferences
-    // (v0.13 — [SecureCredentialStore]). Reading from here in the background
-    // isolate requires flutter_secure_storage to be accessible; on Android and
-    // iOS this works because the Keystore/Keychain entries are process-scoped
-    // and the plugin initialises itself per isolate. NEEDS-DEVICE-VERIFICATION
-    // on first background beacon after upgrade.
-    String passcode;
-    try {
-      passcode =
-          await FlutterSecureCredentialStore().read(
-            CredentialKey.aprsIsPasscode,
-          ) ??
-          '-1';
-      if (passcode.isEmpty) passcode = '-1';
-    } catch (_) {
-      passcode = '-1';
-    }
+    final ssid = prefs.getInt('user_ssid') ?? 0;
 
     final symbolTable = prefs.getString('user_symbol_table') ?? '/';
     final symbolCode = prefs.getString('user_symbol_code') ?? '>';
     final comment = prefs.getString('user_comment') ?? '';
     final locationSourceIdx = prefs.getInt('user_location_source') ?? 0;
 
-    // Per-connection beaconing flags (ADR-029). Default true so freshly
-    // registered connections beacon until the user opts out. The background
-    // isolate cannot reach `ConnectionRegistry` (main isolate) so it reads
-    // each connection's key directly; the key names are the single source of
-    // truth defined on each connection class.
-    final beaconToAprsIs = prefs.getBool('beacon_enabled_aprs_is') ?? true;
-    final beaconToBleTnc = prefs.getBool('beacon_enabled_ble_tnc') ?? true;
-    final beaconToSerialTnc =
-        prefs.getBool('beacon_enabled_serial_tnc') ?? true;
-    final beaconToAnyTnc = beaconToBleTnc || beaconToSerialTnc;
-
-    if (!beaconToAprsIs && !beaconToAnyTnc) return; // Nothing to do.
+    // Skip the GPS fix when beaconing is off everywhere. Which connections
+    // actually transmit is decided by TxService on the main isolate.
+    if (!ConnectionType.values.any((t) => _beaconingEnabled(prefs, t))) return;
 
     double? lat;
     double? lon;
@@ -455,36 +476,15 @@ class MeridianConnectionTask extends TaskHandler {
       comment: comment,
     );
 
-    // Transmit to each enabled target independently — one failing does not
-    // suppress the other.
-    var anySent = false;
-
-    if (beaconToAprsIs) {
-      try {
-        await _sendToAprsIs(
-          callsign: callsign,
-          ssid: ssid,
-          passcode: passcode,
-          line: line,
-        );
-        anySent = true;
-      } catch (_) {
-        // APRS-IS failed — continue to TNC path if enabled.
-      }
-    }
-
-    if (beaconToAnyTnc) {
-      // The TNC connection lives on the main isolate. Request transmission via
-      // IPC; the main isolate processes this through its event loop while the
-      // foreground service wake lock keeps the CPU active.
-      FlutterForegroundTask.sendDataToMain({
-        'type': 'send_tnc_beacon',
-        'aprs_line': line,
-      });
-      anySent = true;
-    }
-
-    if (!anySent) return;
+    final sent = await _transmit(
+      prefs,
+      {'type': 'transmit_beacon', 'aprs_line': line},
+      line: line,
+      // Re-check the gate: `stop_beaconing` may land while awaiting the ack.
+      allowAprsIsFallback: () =>
+          _wantsBeaconing && _beaconingEnabled(prefs, ConnectionType.aprsIs),
+    );
+    if (!sent) return;
 
     final tsMs = _clock().millisecondsSinceEpoch;
     _lastBeaconTs = tsMs;
@@ -501,11 +501,7 @@ class MeridianConnectionTask extends TaskHandler {
     // delivers when it resumes. The aprs_line is included so the main isolate
     // can self-ingest into StationService — same loopback semantics as the
     // foreground BeaconingService.onBeaconSent callback.
-    FlutterForegroundTask.sendDataToMain({
-      'type': 'beacon_sent',
-      'ts': tsMs,
-      'aprs_line': line,
-    });
+    _sendToMain({'type': 'beacon_sent', 'ts': tsMs, 'aprs_line': line});
 
     // Update notification body only — title is managed by BackgroundServiceManager
     // on the main isolate and reflects the actual connection state.
@@ -514,29 +510,62 @@ class MeridianConnectionTask extends TaskHandler {
     );
   }
 
-  /// Opens a short-lived TCP connection to APRS-IS, logs in, transmits [line],
-  /// and closes. Independent of the main isolate's persistent socket.
-  Future<void> _sendToAprsIs({
-    required String callsign,
-    required int ssid,
-    required String passcode,
+  static bool _beaconingEnabled(SharedPreferences prefs, ConnectionType type) =>
+      prefs.getBool(type.beaconingPrefsKey) ?? true;
+
+  /// Asks the main isolate to transmit [request], falling back to a one-shot
+  /// APRS-IS socket when it doesn't answer. Returns whether the packet was
+  /// accepted for transmission.
+  ///
+  /// A "no" from the main isolate is final: nothing suitable is connected, and
+  /// opening a socket here would override the user's settings.
+  Future<bool> _transmit(
+    SharedPreferences prefs,
+    Map<String, Object?> request, {
     required String line,
+    required bool Function() allowAprsIsFallback,
   }) async {
-    final addr = ssid == 0 ? callsign : '$callsign-$ssid';
-    Socket? socket;
+    final id = _nextRequestId++;
+    final ack = Completer<bool>();
+    _pendingAcks[id] = ack;
+    _sendToMain({
+      ...request,
+      'id': id,
+      'expires_ms': _clock().add(_ackTimeout).millisecondsSinceEpoch,
+    });
     try {
-      socket = await Socket.connect(
-        'rotate.aprs2.net',
-        14580,
-      ).timeout(const Duration(seconds: 15));
-      socket.done.ignore();
-      socket.write('user $addr pass $passcode vers meridian-aprs 0.7\r\n');
-      // Brief pause for the server to acknowledge the login before sending.
-      await Future<void>.delayed(const Duration(milliseconds: 800));
-      socket.write('$line\r\n');
-      await socket.flush();
-    } finally {
-      socket?.destroy();
+      return await ack.future.timeout(_ackTimeout);
+    } on TimeoutException {
+      _pendingAcks.remove(id);
+    }
+
+    // Main isolate is gone, and any TNC connection with it.
+    if (!allowAprsIsFallback()) return false;
+    if (!AprsIsConnection.autoConnectFrom(prefs)) return false;
+    try {
+      final server = AprsIsConnection.serverFrom(prefs);
+      final credentials = ConnectionCredentials(
+        callsign: (prefs.getString('user_callsign') ?? '').toUpperCase(),
+        ssid: prefs.getInt('user_ssid') ?? 0,
+        // Secure storage is process-scoped and the plugin initialises itself
+        // per isolate, so this read works from the background.
+        passcode:
+            await (_credentialStore ?? FlutterSecureCredentialStore()).read(
+              CredentialKey.aprsIsPasscode,
+            ) ??
+            '',
+        isLicensed: true, // Callers have already checked.
+      );
+      await _oneShotSender(
+        host: server.host,
+        port: server.port,
+        loginLine: credentials.aprsIsLoginLine,
+        line: line,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('BG TX: APRS-IS fallback failed: $e');
+      return false;
     }
   }
 
@@ -551,9 +580,7 @@ class MeridianConnectionTask extends TaskHandler {
   // stale in-memory copies during background phase but re-syncs from prefs
   // on UI refresh / app resume.
   //
-  // RF transport requests are forwarded to the main isolate via IPC (the
-  // TNC connection lives there). APRS-IS transport uses the same short-lived
-  // TCP connection helper as the beacon path.
+  // Transmission goes through `_transmit`, same as beacons.
 
   void _scheduleNextBulletinTick() {
     _bulletinTimer?.cancel();
@@ -600,20 +627,7 @@ class MeridianConnectionTask extends TaskHandler {
             .where((s) => s.isNotEmpty)
             .toList(growable: false);
 
-    String? passcode;
-    Future<String> passcodeGetter() async {
-      if (passcode != null) return passcode!;
-      try {
-        final v = await FlutterSecureCredentialStore().read(
-          CredentialKey.aprsIsPasscode,
-        );
-        passcode = (v == null || v.isEmpty) ? '-1' : v;
-      } catch (_) {
-        passcode = '-1';
-      }
-      return passcode!;
-    }
-
+    final isLicensed = StationSettingsService.isLicensedFrom(prefs);
     final now = _clock();
     for (final ob in outgoing) {
       if (!ob.enabled) continue;
@@ -625,6 +639,8 @@ class MeridianConnectionTask extends TaskHandler {
         await db.bulletinDao.setOutgoingEnabled(ob.id, false);
         continue;
       }
+
+      if (!isLicensed) continue;
 
       final isOneShot = ob.intervalSeconds == 0;
       if (isOneShot && ob.transmissionCount > 0) continue;
@@ -642,31 +658,18 @@ class MeridianConnectionTask extends TaskHandler {
         addressee: ob.addressee,
         body: ob.body,
       );
-      var transmitted = false;
-
-      if (ob.viaAprsIs) {
-        try {
-          await _sendToAprsIs(
-            callsign: callsign,
-            ssid: ssid,
-            passcode: await passcodeGetter(),
-            line: line,
-          );
-          transmitted = true;
-        } catch (_) {
-          // APRS-IS failed — fall through to RF path.
-        }
-      }
-      if (ob.viaRf) {
-        // RF goes through the main isolate's TNC connection. This IPC queues
-        // if the main isolate is suspended and delivers when it resumes.
-        FlutterForegroundTask.sendDataToMain({
-          'type': 'send_tnc_bulletin',
+      final transmitted = await _transmit(
+        prefs,
+        {
+          'type': 'transmit_bulletin',
           'aprs_line': line,
+          'via_rf': ob.viaRf,
+          'via_aprs_is': ob.viaAprsIs,
           'digipeater_path': bulletinPath,
-        });
-        transmitted = true;
-      }
+        },
+        line: line,
+        allowAprsIsFallback: () => ob.viaAprsIs,
+      );
 
       if (transmitted) {
         // Write-through to the shared DB. The main-isolate BulletinService
@@ -676,10 +679,7 @@ class MeridianConnectionTask extends TaskHandler {
         // Notify main isolate so the line is self-ingested into StationService —
         // mirrors the beacon_sent loopback so background-fired bulletins appear
         // in the local packet log.
-        FlutterForegroundTask.sendDataToMain({
-          'type': 'bulletin_sent',
-          'aprs_line': line,
-        });
+        _sendToMain({'type': 'bulletin_sent', 'aprs_line': line});
       }
     }
   }

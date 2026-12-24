@@ -112,9 +112,11 @@ enum BackgroundServiceState {
 /// BLE connections self-manage reconnect via [ReconnectableMixin]. BSM tracks
 /// only APRS-IS and Serial connections for background reconnect.
 ///
-/// **TNC beaconing via IPC:**
-/// When the background isolate sends a [send_tnc_beacon] IPC message, BSM
-/// forwards it to [TxService.sendViaTncOnly].
+/// **Background TX via IPC:**
+/// The background isolate owns beacon/bulletin timing but no connections. It
+/// sends `transmit_beacon` / `transmit_bulletin`; BSM hands the line to
+/// [TxService], so license, per-connection and server settings apply exactly
+/// as in the foreground, and replies with `transmit_ack` (ADR-075).
 class BackgroundServiceManager extends ChangeNotifier
     with WidgetsBindingObserver {
   BackgroundServiceManager({
@@ -124,6 +126,7 @@ class BackgroundServiceManager extends ChangeNotifier
     ForegroundServiceApi? taskApi,
     void Function(String line)? onPacketLogged,
     Future<void> Function()? onResumed,
+    void Function(Object data)? sendToTask,
     Clock clock = DateTime.now,
   }) : _registry = registry,
        _beaconing = beaconing,
@@ -131,6 +134,7 @@ class BackgroundServiceManager extends ChangeNotifier
        _taskApi = taskApi ?? const _DefaultForegroundServiceApi(),
        _onPacketLogged = onPacketLogged,
        _onResumed = onResumed,
+       _sendToTask = sendToTask ?? FlutterForegroundTask.sendDataToTask,
        _clock = clock {
     _registry.addListener(_onServiceStateChanged);
     _beaconing.addListener(_onServiceStateChanged);
@@ -149,6 +153,9 @@ class BackgroundServiceManager extends ChangeNotifier
   final TxService _tx;
   final ForegroundServiceApi _taskApi;
   final Clock _clock;
+
+  /// Delivers IPC to the background isolate. Injectable for tests.
+  final void Function(Object data) _sendToTask;
 
   /// Invoked when the background isolate reports a transmitted line
   /// (`beacon_sent` / `bulletin_sent` IPC). Wire this to
@@ -481,23 +488,34 @@ class BackgroundServiceManager extends ChangeNotifier
     if (data is! Map) return;
     final msg = Map<String, dynamic>.from(data);
     switch (msg['type'] as String?) {
-      case 'send_tnc_beacon':
+      case 'transmit_beacon':
         final aprsLine = msg['aprs_line'] as String?;
-        if (aprsLine != null) {
-          _tx.sendViaTncOnly(aprsLine); // ignore: unawaited_futures
-        }
-      case 'send_tnc_bulletin':
+        if (aprsLine == null) return;
+        _handleTransmitRequest(
+          msg,
+          hasTargets: _tx.beaconTargets.isNotEmpty,
+          send: () => _tx.sendBeacon(aprsLine),
+        );
+      case 'transmit_bulletin':
         final aprsLine = msg['aprs_line'] as String?;
-        if (aprsLine != null) {
-          final pathRaw = msg['digipeater_path'];
-          final path = pathRaw is List
-              ? pathRaw.whereType<String>().toList(growable: false)
-              : null;
-          _tx.sendViaTncOnly(
+        if (aprsLine == null) return;
+        final viaRf = msg['via_rf'] == true;
+        final viaAprsIs = msg['via_aprs_is'] == true;
+        final pathRaw = msg['digipeater_path'];
+        _handleTransmitRequest(
+          msg,
+          hasTargets: _tx
+              .bulletinTargets(viaRf: viaRf, viaAprsIs: viaAprsIs)
+              .isNotEmpty,
+          send: () => _tx.sendBulletin(
             aprsLine,
-            digipeaterPath: path,
-          ); // ignore: unawaited_futures
-        }
+            viaRf: viaRf,
+            viaAprsIs: viaAprsIs,
+            rfPath: pathRaw is List
+                ? pathRaw.whereType<String>().toList(growable: false)
+                : null,
+          ),
+        );
       case 'beacon_sent':
         final aprsLine = msg['aprs_line'] as String?;
         if (aprsLine != null) _onPacketLogged?.call(aprsLine);
@@ -507,6 +525,28 @@ class BackgroundServiceManager extends ChangeNotifier
       case 'aprs_is_liveness_check':
         _checkAprsIsLiveness();
     }
+  }
+
+  /// Answers a background-isolate transmit request, then runs [send] if it was
+  /// accepted.
+  ///
+  /// The ack goes out before transmitting so a slow TNC write can't be
+  /// mistaken for a dead main isolate. A request past its deadline is dropped
+  /// silently: the background isolate has already given up on this isolate and
+  /// may have sent the packet itself.
+  void _handleTransmitRequest(
+    Map<String, dynamic> msg, {
+    required bool hasTargets,
+    required Future<void> Function() send,
+  }) {
+    final expiresMs = msg['expires_ms'] as int? ?? 0;
+    if (_clock().millisecondsSinceEpoch >= expiresMs) return;
+    _sendToTask({
+      'type': 'transmit_ack',
+      'id': msg['id'],
+      'accepted': hasTargets,
+    });
+    if (hasTargets) send(); // ignore: unawaited_futures
   }
 
   /// Test-only entrypoint for IPC dispatch. Mirrors what

@@ -32,7 +32,7 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
 
   final Clock _clock;
 
-  static const _kBeaconingKey = 'beacon_enabled_ble_tnc';
+  static final _kBeaconingKey = ConnectionType.bleTnc.beaconingPrefsKey;
 
   // ---------------------------------------------------------------------------
   // Persistent stream infrastructure

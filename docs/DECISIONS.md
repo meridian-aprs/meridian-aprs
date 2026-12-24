@@ -2157,3 +2157,43 @@ to AGP's built-in Kotlin in 11.0.0.
 - Any future Android plugin that still applies KGP will break the build, and will need an upgrade, a
   stub like the one in ADR-073, or a fork.
 - `android.newDsl=false` is still set, and moving off it is separate work.
+
+---
+
+## ADR-075: Android background TX goes through the main isolate's `TxService`
+
+**Date:** 2026-12-24
+**Status:** Accepted
+**Milestone:** v0.22 — Polish & A11y (#138)
+**Related:** ADR-025 (foreground service), ADR-029 (per-connection beaconing), ADR-045 (receive-only mode), ADR-057 (bulletins)
+
+### Context
+
+The background isolate had its own copy of the transmit logic, and it drifted: it ignored the license
+setting, the Classic BT flag, per-connection flags for TNCs and the server override, and it opened a
+second APRS-IS login alongside the persistent one.
+
+Forwarding everything over IPC is not enough by itself. The service is declared `stopWithTask="false"`,
+so after the user swipes the app away the background isolate outlives the main one, and sending to a
+dead isolate's port fails silently.
+
+### Decision
+
+- The background isolate decides *when* to transmit; `TxService` on the main isolate decides *where*.
+  Requests are `transmit_beacon` / `transmit_bulletin`, answered by `transmit_ack {accepted}`.
+  `accepted` is false when unlicensed or nothing suitable is connected, and that answer is final.
+- The ack is sent before transmitting, so a slow TNC write is not mistaken for a dead isolate.
+- With no ack within 10 s, packets bound for APRS-IS use a one-shot socket. It honours the license
+  setting, the beaconing flag, the server override and the user's last connect/disconnect choice, and
+  waits for a verified `# logresp`.
+- Each request expires at the same 10 s deadline, so a main isolate that wakes late drops it instead of
+  sending a duplicate.
+- Beacons and bulletins are recorded as sent only when accepted.
+- `TxService.sendViaTncOnly` is removed; it had no other callers.
+
+### Consequences
+
+- A backgrounded app no longer logs in to APRS-IS when the user has disconnected it.
+- RF beacons and bulletins still stop when the app is swiped away, since the TNC connection dies with it.
+- "Accepted" means handed to a live connection, not confirmed on air, as in the foreground.
+- The cross-isolate duplicate-send race between the two bulletin schedulers (#124) is not addressed here.

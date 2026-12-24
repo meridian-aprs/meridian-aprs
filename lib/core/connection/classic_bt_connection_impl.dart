@@ -43,7 +43,7 @@ class ClassicBtConnection extends MeridianConnection with ReconnectableMixin {
   final Clock _clock;
   final ClassicBtSppChannel _channel;
 
-  static const _kBeaconingKey = 'beacon_enabled_classic_bt_tnc';
+  static final _kBeaconingKey = ConnectionType.classicBtTnc.beaconingPrefsKey;
   static const _kAddressKey = 'classic_bt_address';
   static const _kNameKey = 'classic_bt_name';
 

@@ -157,39 +157,39 @@ class TxService extends ChangeNotifier {
       _rejectUnlicensed('bulletin TX');
       return;
     }
-    if (viaAprsIs) {
-      final conn = _registry.all
-          .where((c) => c.type == ConnectionType.aprsIs && c.isConnected)
-          .firstOrNull;
-      if (conn != null) {
-        try {
-          await conn.sendLine(aprsLine);
-          onSent?.call(aprsLine, _packetSourceFor(conn.type));
-        } catch (e) {
-          debugPrint('TxService: bulletin via APRS-IS failed: $e');
-        }
-      }
-    }
-    if (viaRf) {
-      final conn = _registry.all
-          .where(
-            (c) =>
-                (c.type == ConnectionType.serialTnc ||
-                    c.type == ConnectionType.classicBtTnc ||
-                    c.type == ConnectionType.bleTnc) &&
-                c.isConnected,
-          )
-          .firstOrNull;
-      if (conn != null) {
-        try {
-          await conn.sendLine(aprsLine, digipeaterPath: rfPath);
-          onSent?.call(aprsLine, _packetSourceFor(conn.type));
-        } catch (e) {
-          debugPrint('TxService: bulletin via RF (${conn.id}) failed: $e');
-        }
+    for (final conn in bulletinTargets(viaRf: viaRf, viaAprsIs: viaAprsIs)) {
+      try {
+        await conn.sendLine(
+          aprsLine,
+          digipeaterPath: conn.type == ConnectionType.aprsIs ? null : rfPath,
+        );
+        onSent?.call(aprsLine, _packetSourceFor(conn.type));
+      } catch (e) {
+        debugPrint('TxService: bulletin via ${conn.id} failed: $e');
       }
     }
   }
+
+  /// Connections [sendBulletin] would transmit on right now: APRS-IS and/or
+  /// the first live TNC. Empty when the user is unlicensed.
+  List<MeridianConnection> bulletinTargets({
+    required bool viaRf,
+    required bool viaAprsIs,
+  }) {
+    if (!_settings.isLicensed) return const [];
+    final live = _registry.connected;
+    return [
+      if (viaAprsIs)
+        ...live.where((c) => c.type == ConnectionType.aprsIs).take(1),
+      if (viaRf) ...live.where((c) => c.type != ConnectionType.aprsIs).take(1),
+    ];
+  }
+
+  /// Connections [sendBeacon] would transmit on right now: every live one with
+  /// [MeridianConnection.beaconingEnabled]. Empty when the user is unlicensed.
+  List<MeridianConnection> get beaconTargets => _settings.isLicensed
+      ? _registry.connected.where((c) => c.beaconingEnabled).toList()
+      : const [];
 
   /// Fan out [aprsLine] to every connection where
   /// [MeridianConnection.beaconingEnabled] is true and the connection is live.
@@ -203,39 +203,13 @@ class TxService extends ChangeNotifier {
       _rejectUnlicensed('beacon TX');
       return;
     }
-    for (final conn in _registry.all) {
-      if (conn.beaconingEnabled && conn.isConnected) {
-        try {
-          await conn.sendLine(aprsLine);
-          onSent?.call(aprsLine, _packetSourceFor(conn.type));
-        } catch (e) {
-          debugPrint('TxService: sendBeacon via ${conn.id} failed: $e');
-        }
+    for (final conn in beaconTargets) {
+      try {
+        await conn.sendLine(aprsLine);
+        onSent?.call(aprsLine, _packetSourceFor(conn.type));
+      } catch (e) {
+        debugPrint('TxService: sendBeacon via ${conn.id} failed: $e');
       }
-    }
-  }
-
-  /// Send [aprsLine] to the first connected TNC (Serial, Classic BT, or BLE).
-  ///
-  /// Used by [BackgroundServiceManager] to forward background-isolate IPC
-  /// beacon/bulletin requests to the live TNC connection. [digipeaterPath]
-  /// overrides the default digipeater aliases (bulletins use WIDE2-2).
-  Future<void> sendViaTncOnly(
-    String aprsLine, {
-    List<String>? digipeaterPath,
-  }) async {
-    final conn = _registry.all
-        .where(
-          (c) =>
-              (c.type == ConnectionType.serialTnc ||
-                  c.type == ConnectionType.classicBtTnc ||
-                  c.type == ConnectionType.bleTnc) &&
-              c.isConnected,
-        )
-        .firstOrNull;
-    if (conn != null) {
-      await conn.sendLine(aprsLine, digipeaterPath: digipeaterPath);
-      onSent?.call(aprsLine, _packetSourceFor(conn.type));
     }
   }
 

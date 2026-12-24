@@ -414,7 +414,8 @@ Global TX transport router (`lib/services/tx_service.dart`). `ChangeNotifier`. R
 
 - `sendLine(String aprsLine)` — finds the first connected transport in hierarchy order and sends
 - `sendBeacon(String aprsLine)` — fans out to every connection where `beaconingEnabled` is true
-- `sendViaTncOnly(String aprsLine)` — background isolate IPC path: sends only via TNC connections
+- `sendBulletin(...)` — APRS-IS and/or the first connected TNC, per the bulletin's flags
+- `beaconTargets` / `bulletinTargets(...)` — the connections those two would use right now; empty when unlicensed. The background isolate's transmit requests are answered from these (ADR-075)
 - `TxEvent` sealed class — `TxEventTncDisconnected` / `TxEventTncReconnected` drive UI banners
 - No per-message or per-session routing override — `TxTransportPref` was removed in v0.13 (ADR-051)
 
@@ -454,11 +455,13 @@ Message ID counter:
 
 An Android foreground service keeps transport connections alive when Meridian is backgrounded. This prevents the OS from killing the app process and allows beaconing to continue.
 
-**Key design decision:** The `flutter_foreground_task` `TaskHandler` runs in a background isolate and cannot access Provider-hosted services. The service is therefore a "process keepalive only" — all transport and beaconing logic continues to run in the main Dart isolate via the existing service layer.
+**Key design decision:** The `flutter_foreground_task` `TaskHandler` runs in a background isolate and cannot access Provider-hosted services. All transport connections stay in the main Dart isolate; the background isolate runs only the beacon and bulletin timers while the app is backgrounded.
 
 ### MeridianConnectionTask (`lib/services/meridian_connection_task.dart`)
 
-Minimal `TaskHandler` running in the background isolate. Contains no application logic. Its `onRepeatEvent` fires every 60 seconds as a heartbeat to prevent aggressive OEM firmware (MIUI, OneUI) from terminating idle services.
+`TaskHandler` running in the background isolate. Its `onRepeatEvent` fires every 60 seconds as a heartbeat to prevent aggressive OEM firmware (MIUI, OneUI) from terminating idle services. It also times background beacons and bulletins.
+
+It transmits by sending `transmit_beacon` / `transmit_bulletin` to the main isolate, where `BackgroundServiceManager` hands the packet to `TxService` and replies with `transmit_ack`. If no ack arrives within 10 s (app swiped away, service still running), APRS-IS packets go out over a short-lived socket (`lib/core/transport/aprs_is_one_shot.dart`). See ADR-075.
 
 Entry point: `startMeridianConnectionTask()` (top-level function, `@pragma('vm:entry-point')`).
 

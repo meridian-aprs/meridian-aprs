@@ -1,0 +1,305 @@
+/// Background-isolate TX parity (#138, ADR-075): both halves of the transmit
+/// IPC, wired together with fake connections.
+library;
+
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:meridian_aprs/config/app_version.dart';
+import 'package:meridian_aprs/core/connection/connection_registry.dart';
+import 'package:meridian_aprs/core/credentials/credential_key.dart';
+import 'package:meridian_aprs/database/meridian_database.dart';
+import 'package:meridian_aprs/services/background_service_manager.dart';
+import 'package:meridian_aprs/services/beaconing_service.dart';
+import 'package:meridian_aprs/services/meridian_connection_task.dart';
+import 'package:meridian_aprs/services/station_settings_service.dart';
+import 'package:meridian_aprs/services/tx_service.dart';
+
+import '../helpers/fake_meridian_connection.dart';
+import '../helpers/fake_secure_credential_store.dart';
+import '../helpers/test_database.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late ConnectionRegistry registry;
+  late Map<ConnectionType, FakeMeridianConnection> conns;
+  late BackgroundServiceManager manager;
+  late MeridianConnectionTask task;
+  late List<Map<dynamic, dynamic>> toMain;
+  late List<({String host, int port, String login, String line})> oneShots;
+
+  /// [mainAlive] false simulates the app having been swiped away.
+  Future<void> build({
+    Map<String, Object> prefs = const {},
+    Set<ConnectionType> connected = const {},
+    Set<ConnectionType> beaconingOff = const {},
+    bool mainAlive = true,
+  }) async {
+    SharedPreferences.setMockInitialValues({
+      'user_callsign': 'N0CALL',
+      'user_ssid': 9,
+      'user_is_licensed': true,
+      'user_location_source': 1,
+      'user_manual_lat': 40.0,
+      'user_manual_lon': -75.0,
+      'beacon_mode': BeaconMode.manual.index, // No timers in tests.
+      ...prefs,
+    });
+    final store = FakeSecureCredentialStore();
+    await store.write(CredentialKey.aprsIsPasscode, '12345');
+    final settings = StationSettingsService(
+      await SharedPreferences.getInstance(),
+      store: store,
+    );
+    registry = ConnectionRegistry();
+    conns = {};
+    for (final type in ConnectionType.values) {
+      final c = FakeMeridianConnection(
+        id: type.name,
+        displayName: type.name,
+        type: type,
+      );
+      registry.register(c);
+      conns[type] = c;
+      if (connected.contains(type)) c.setStatus(ConnectionStatus.connected);
+      if (beaconingOff.contains(type)) await c.setBeaconingEnabled(false);
+    }
+    final tx = TxService(registry, settings);
+    manager = BackgroundServiceManager(
+      registry: registry,
+      beaconing: BeaconingService(settings, tx),
+      tx: tx,
+      sendToTask: (data) => task.onReceiveData(data),
+    );
+    toMain = [];
+    oneShots = [];
+    task = MeridianConnectionTask(
+      credentialStore: store,
+      ackTimeout: Duration(milliseconds: mainAlive ? 5000 : 20),
+      sendToMain: (data) {
+        toMain.add(data as Map);
+        if (mainAlive) manager.debugDispatchTaskData(data);
+      },
+      oneShotSender:
+          ({
+            required host,
+            required port,
+            required loginLine,
+            required line,
+          }) async {
+            oneShots.add((
+              host: host,
+              port: port,
+              login: loginLine,
+              line: line,
+            ));
+          },
+    );
+  }
+
+  Future<void> beacon() async {
+    task.onReceiveData({'type': 'start_beaconing', 'last_beacon_ts': 0});
+    await task.debugSendBeacon();
+  }
+
+  Set<ConnectionType> sentOn() => {
+    for (final e in conns.entries)
+      if (e.value.lastSentLine != null) e.key,
+  };
+
+  bool reported(String type) => toMain.any((m) => m['type'] == type);
+
+  group('beacon, main isolate alive', () {
+    test('Classic BT is the only enabled connection', () async {
+      const others = {
+        ConnectionType.aprsIs,
+        ConnectionType.bleTnc,
+        ConnectionType.serialTnc,
+      };
+      await build(
+        prefs: {
+          for (final t in others) t.beaconingPrefsKey: false,
+          'beacon_enabled_classic_bt_tnc': true,
+        },
+        connected: ConnectionType.values.toSet(),
+        beaconingOff: others,
+      );
+      await beacon();
+      expect(sentOn(), {ConnectionType.classicBtTnc});
+      expect(reported('beacon_sent'), isTrue);
+    });
+
+    test('skips a connected TNC with beaconing off', () async {
+      await build(
+        connected: {ConnectionType.serialTnc, ConnectionType.bleTnc},
+        beaconingOff: {ConnectionType.serialTnc},
+      );
+      await beacon();
+      expect(sentOn(), {ConnectionType.bleTnc});
+    });
+
+    test('nothing eligible: not sent, not reported, no fallback', () async {
+      await build(
+        prefs: {'aprs_is_auto_connect': true},
+        connected: {ConnectionType.serialTnc},
+        beaconingOff: {ConnectionType.serialTnc},
+      );
+      await beacon();
+      expect(sentOn(), isEmpty);
+      expect(oneShots, isEmpty);
+      expect(reported('beacon_sent'), isFalse);
+    });
+
+    test('APRS-IS uses the persistent connection, no second login', () async {
+      await build(connected: {ConnectionType.aprsIs});
+      await beacon();
+      expect(sentOn(), {ConnectionType.aprsIs});
+      expect(oneShots, isEmpty);
+    });
+
+    test('unlicensed never asks to transmit', () async {
+      await build(
+        prefs: {'user_is_licensed': false},
+        connected: ConnectionType.values.toSet(),
+      );
+      await beacon();
+      expect(toMain, isEmpty);
+      expect(sentOn(), isEmpty);
+    });
+
+    test('main isolate refuses requests when unlicensed', () async {
+      await build(
+        prefs: {'user_is_licensed': false},
+        connected: ConnectionType.values.toSet(),
+      );
+      final expires = DateTime.now().millisecondsSinceEpoch + 10000;
+      manager.debugDispatchTaskData({
+        'type': 'transmit_beacon',
+        'id': 0,
+        'expires_ms': expires,
+        'aprs_line': 'X',
+      });
+      manager.debugDispatchTaskData({
+        'type': 'transmit_bulletin',
+        'id': 1,
+        'expires_ms': expires,
+        'aprs_line': 'X',
+        'via_rf': true,
+        'via_aprs_is': true,
+      });
+      await pumpEventQueue();
+      expect(sentOn(), isEmpty);
+    });
+
+    test('main isolate drops an expired request', () async {
+      await build(connected: {ConnectionType.aprsIs});
+      manager.debugDispatchTaskData({
+        'type': 'transmit_beacon',
+        'id': 0,
+        'expires_ms': DateTime.now().millisecondsSinceEpoch - 1,
+        'aprs_line': 'X',
+      });
+      await pumpEventQueue();
+      expect(sentOn(), isEmpty);
+    });
+  });
+
+  group('beacon, main isolate gone', () {
+    test('uses configured server, app version and passcode', () async {
+      await build(
+        mainAlive: false,
+        prefs: {
+          'aprs_is_auto_connect': true,
+          'aprs_is_server_override': 'example.org:10152',
+        },
+      );
+      await beacon();
+      expect(oneShots.single.host, 'example.org');
+      expect(oneShots.single.port, 10152);
+      expect(
+        oneShots.single.login,
+        'user N0CALL-9 pass 12345 vers meridian-aprs $kAppVersion\r\n',
+      );
+      expect(reported('beacon_sent'), isTrue);
+    });
+
+    test('no fallback when the user disconnected APRS-IS', () async {
+      await build(mainAlive: false, prefs: {'aprs_is_auto_connect': false});
+      await beacon();
+      expect(oneShots, isEmpty);
+      expect(reported('beacon_sent'), isFalse);
+    });
+
+    test('no fallback when APRS-IS beaconing is off', () async {
+      await build(
+        mainAlive: false,
+        prefs: {'aprs_is_auto_connect': true, 'beacon_enabled_aprs_is': false},
+      );
+      await beacon();
+      expect(oneShots, isEmpty);
+    });
+
+    test('no fallback when beaconing stops while awaiting the ack', () async {
+      await build(mainAlive: false, prefs: {'aprs_is_auto_connect': true});
+      final pending = beacon();
+      await pumpEventQueue(times: 5);
+      expect(reported('transmit_beacon'), isTrue);
+      task.onReceiveData({'type': 'stop_beaconing'});
+      await pending;
+      expect(oneShots, isEmpty);
+    });
+  });
+
+  group('bulletins', () {
+    late MeridianDatabase db;
+    setUp(() => db = buildTestDatabase());
+    tearDown(() => db.close());
+
+    Future<int> tick({bool viaRf = true, bool viaAprsIs = true}) async {
+      await db
+          .into(db.outgoingBulletins)
+          .insert(
+            OutgoingBulletinsCompanion.insert(
+              addressee: 'BLN0',
+              body: 'hello',
+              intervalSeconds: 0,
+              createdAt: 0,
+              viaRf: Value(viaRf),
+              viaAprsIs: Value(viaAprsIs),
+            ),
+          );
+      await task.debugProcessBulletins(db);
+      return (await db.bulletinDao.getAllOutgoing()).single.transmissionCount;
+    }
+
+    test('go out on both transports, with the RF path', () async {
+      await build(
+        prefs: {'messaging_bulletin_path': 'WIDE2-1'},
+        connected: {ConnectionType.aprsIs, ConnectionType.classicBtTnc},
+      );
+      expect(await tick(), 1);
+      expect(sentOn(), {ConnectionType.aprsIs, ConnectionType.classicBtTnc});
+      expect(conns[ConnectionType.classicBtTnc]!.lastSentDigipeaterPath, [
+        'WIDE2-1',
+      ]);
+      expect(oneShots, isEmpty);
+    });
+
+    test('are not recorded as sent when nothing suitable is up', () async {
+      await build(connected: {ConnectionType.aprsIs});
+      expect(await tick(viaAprsIs: false), 0);
+      expect(sentOn(), isEmpty);
+    });
+
+    test('are not sent or recorded when unlicensed', () async {
+      await build(
+        prefs: {'user_is_licensed': false},
+        connected: ConnectionType.values.toSet(),
+      );
+      expect(await tick(), 0);
+      expect(toMain, isEmpty);
+    });
+  });
+}
