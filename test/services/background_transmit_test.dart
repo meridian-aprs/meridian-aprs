@@ -178,6 +178,36 @@ void main() {
       expect(oneShots, isEmpty);
     });
 
+    test('a failed send is not recorded and does not fall back', () async {
+      await build(
+        prefs: {'aprs_is_auto_connect': true},
+        connected: {ConnectionType.bleTnc},
+      );
+      conns[ConnectionType.bleTnc]!.onSend = () async => throw StateError('x');
+      await beacon();
+      expect(await recorded(), isFalse);
+      expect(oneShots, isEmpty);
+    });
+
+    test('a connection switched off mid-send is skipped', () async {
+      await build(
+        connected: {ConnectionType.bleTnc, ConnectionType.classicBtTnc},
+      );
+      conns[ConnectionType.bleTnc]!.onSend = () =>
+          conns[ConnectionType.classicBtTnc]!.setBeaconingEnabled(false);
+      await beacon();
+      expect(sentOn(), {ConnectionType.bleTnc});
+    });
+
+    test('requests expire well before the task gives up on the ack', () async {
+      await build(connected: {ConnectionType.aprsIs});
+      final before = DateTime.now().millisecondsSinceEpoch;
+      await beacon();
+      final request = toMain.firstWhere((m) => m['type'] == 'transmit_beacon');
+      // Ack timeout is 5 s here; the request must die at about half that.
+      expect((request['expires_ms'] as int) - before, lessThan(4000));
+    });
+
     test('unlicensed never asks to transmit', () async {
       await build(
         prefs: {'user_is_licensed': false},
@@ -261,6 +291,23 @@ void main() {
       expect(oneShots, isEmpty);
     });
 
+    test('no fallback when settings change while awaiting the ack', () async {
+      for (final change in <String, bool>{
+        'aprs_is_auto_connect': false,
+        'beacon_enabled_aprs_is': false,
+        'user_is_licensed': false,
+      }.entries) {
+        await build(mainAlive: false, prefs: {'aprs_is_auto_connect': true});
+        final pending = beacon();
+        await pumpEventQueue(times: 5);
+        expect(reported('transmit_beacon'), isTrue);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(change.key, change.value);
+        await pending;
+        expect(oneShots, isEmpty, reason: change.key);
+      }
+    });
+
     test('no fallback when beaconing stops while awaiting the ack', () async {
       await build(mainAlive: false, prefs: {'aprs_is_auto_connect': true});
       final pending = beacon();
@@ -316,6 +363,21 @@ void main() {
       await build(connected: {ConnectionType.aprsIs});
       expect(await tick(viaAprsIs: false), 0);
       expect(sentOn(), isEmpty);
+    });
+
+    test('are not recorded when the send fails', () async {
+      await build(connected: {ConnectionType.bleTnc});
+      conns[ConnectionType.bleTnc]!.onSend = () async => throw StateError('x');
+      expect(await tick(), 0);
+    });
+
+    test('an edit during the send keeps its own transmission slot', () async {
+      await build(connected: {ConnectionType.bleTnc});
+      conns[ConnectionType.bleTnc]!.onSend = () async {
+        final row = (await db.bulletinDao.getAllOutgoing()).single;
+        await db.bulletinDao.updateOutgoingContent(id: row.id, body: 'new');
+      };
+      expect(await tick(), 0);
     });
 
     test('are not sent or recorded when unlicensed', () async {

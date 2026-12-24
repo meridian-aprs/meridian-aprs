@@ -116,7 +116,8 @@ enum BackgroundServiceState {
 /// The background isolate owns beacon/bulletin timing but no connections. It
 /// sends `transmit_beacon` / `transmit_bulletin`; BSM hands the line to
 /// [TxService], so license, per-connection and server settings apply exactly
-/// as in the foreground, and replies with `transmit_ack` (ADR-075).
+/// as in the foreground, and replies with `transmit_ack`, then
+/// `transmit_result` (ADR-075).
 class BackgroundServiceManager extends ChangeNotifier
     with WidgetsBindingObserver {
   BackgroundServiceManager({
@@ -143,7 +144,9 @@ class BackgroundServiceManager extends ChangeNotifier
       FlutterForegroundTask.addTaskDataCallback(_onTaskData);
       SharedPreferences.getInstance().then((prefs) {
         _backgroundActivityEnabled = prefs.getBool(_keyBgActivity) ?? true;
-        notifyListeners();
+        // Not just notifyListeners: a launch-time auto-connect can finish before
+        // this object exists, and nothing else would then start the service.
+        _onServiceStateChanged();
       });
     }
   }
@@ -371,8 +374,29 @@ class BackgroundServiceManager extends ChangeNotifier
   // App lifecycle — background/foreground handoff
   // ---------------------------------------------------------------------------
 
+  /// True once the Flutter engine is being torn down (app swiped away) while
+  /// the foreground service lives on. Stops the disconnects caused by
+  /// [_handleDetached] from being read as the user's intent, which would tell
+  /// the background isolate to stop beaconing.
+  bool _detached = false;
+
+  void _handleDetached() {
+    _detached = true;
+    for (final conn in _registry.all.whereType<AprsIsConnection>()) {
+      conn.closeForShutdown();
+    }
+  }
+
+  @visibleForTesting
+  void debugHandleDetached() => _handleDetached();
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.detached) {
+      if (!kIsWeb && Platform.isAndroid) _handleDetached();
+      return;
+    }
+    _detached = false;
     if (kIsWeb || !Platform.isAndroid || !isRunning) return;
     switch (state) {
       case AppLifecycleState.paused:
@@ -482,6 +506,7 @@ class BackgroundServiceManager extends ChangeNotifier
       case 'transmit_beacon':
         final aprsLine = msg['aprs_line'] as String?;
         if (aprsLine == null) return;
+        // ignore: unawaited_futures
         _handleTransmitRequest(
           msg,
           hasTargets: _tx.beaconTargets.isNotEmpty,
@@ -493,6 +518,7 @@ class BackgroundServiceManager extends ChangeNotifier
         final viaRf = msg['via_rf'] == true;
         final viaAprsIs = msg['via_aprs_is'] == true;
         final pathRaw = msg['digipeater_path'];
+        // ignore: unawaited_futures
         _handleTransmitRequest(
           msg,
           hasTargets: _tx
@@ -521,12 +547,12 @@ class BackgroundServiceManager extends ChangeNotifier
   /// The ack goes out before transmitting so a slow TNC write can't be
   /// mistaken for a dead main isolate. A request past its deadline is dropped
   /// silently: the background isolate has already given up on this isolate and
-  /// may have sent the packet itself.
-  void _handleTransmitRequest(
+  /// may have sent the packet itself. The outcome follows as `transmit_result`.
+  Future<void> _handleTransmitRequest(
     Map<String, dynamic> msg, {
     required bool hasTargets,
-    required Future<void> Function() send,
-  }) {
+    required Future<bool> Function() send,
+  }) async {
     final expiresMs = msg['expires_ms'] as int? ?? 0;
     if (_clock().millisecondsSinceEpoch >= expiresMs) return;
     _sendToTask({
@@ -534,7 +560,13 @@ class BackgroundServiceManager extends ChangeNotifier
       'id': msg['id'],
       'accepted': hasTargets,
     });
-    if (hasTargets) send(); // ignore: unawaited_futures
+    if (!hasTargets) return;
+    var sent = false;
+    try {
+      sent = await send();
+    } finally {
+      _sendToTask({'type': 'transmit_result', 'id': msg['id'], 'sent': sent});
+    }
   }
 
   /// Test-only entrypoint for IPC dispatch. Mirrors what
@@ -692,6 +724,7 @@ class BackgroundServiceManager extends ChangeNotifier
   // ---------------------------------------------------------------------------
 
   void _onServiceStateChanged() {
+    if (_detached) return;
     // Defense-in-depth desync check: registry/beaconing events fire often,
     // so guard the OS poll behind the cheap `isRunning` check — we only
     // care about the case where BSM thinks the FGS is alive. The main

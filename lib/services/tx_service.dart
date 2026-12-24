@@ -147,7 +147,9 @@ class TxService extends ChangeNotifier {
   /// receives the line with [rfPath] as the digipeater path. When [viaAprsIs]
   /// is true, the APRS-IS connection receives the line (paths ignored). If
   /// both are true and both are connected, the line goes to both.
-  Future<void> sendBulletin(
+  ///
+  /// Returns whether at least one connection took the line without error.
+  Future<bool> sendBulletin(
     String aprsLine, {
     required bool viaRf,
     required bool viaAprsIs,
@@ -155,19 +157,22 @@ class TxService extends ChangeNotifier {
   }) async {
     if (!_settings.isLicensed) {
       _rejectUnlicensed('bulletin TX');
-      return;
+      return false;
     }
+    var sent = false;
     for (final conn in bulletinTargets(viaRf: viaRf, viaAprsIs: viaAprsIs)) {
       try {
         await conn.sendLine(
           aprsLine,
           digipeaterPath: conn.type == ConnectionType.aprsIs ? null : rfPath,
         );
+        sent = true;
         onSent?.call(aprsLine, _packetSourceFor(conn.type));
       } catch (e) {
         debugPrint('TxService: bulletin via ${conn.id} failed: $e');
       }
     }
+    return sent;
   }
 
   /// Connections [sendBulletin] would transmit on right now: APRS-IS and/or
@@ -187,30 +192,37 @@ class TxService extends ChangeNotifier {
 
   /// Connections [sendBeacon] would transmit on right now: every live one with
   /// [MeridianConnection.beaconingEnabled]. Empty when the user is unlicensed.
-  List<MeridianConnection> get beaconTargets => _settings.isLicensed
-      ? _registry.connected.where((c) => c.beaconingEnabled).toList()
-      : const [];
+  List<MeridianConnection> get beaconTargets =>
+      _registry.all.where(_isBeaconTarget).toList();
+
+  bool _isBeaconTarget(MeridianConnection c) =>
+      _settings.isLicensed && c.isConnected && c.beaconingEnabled;
 
   /// Fan out [aprsLine] to every connection where
   /// [MeridianConnection.beaconingEnabled] is true and the connection is live.
   ///
   /// Each connection is attempted independently — a failure on one does not
-  /// block the others.
+  /// block the others. Returns whether at least one took the line without error.
   ///
   /// No-op when the user is unlicensed — TX is unconditionally blocked.
-  Future<void> sendBeacon(String aprsLine) async {
+  Future<bool> sendBeacon(String aprsLine) async {
     if (!_settings.isLicensed) {
       _rejectUnlicensed('beacon TX');
-      return;
+      return false;
     }
-    for (final conn in beaconTargets) {
+    var sent = false;
+    for (final conn in _registry.all) {
+      // Checked per send: settings can change while an earlier one is awaited.
+      if (!_isBeaconTarget(conn)) continue;
       try {
         await conn.sendLine(aprsLine);
+        sent = true;
         onSent?.call(aprsLine, _packetSourceFor(conn.type));
       } catch (e) {
         debugPrint('TxService: sendBeacon via ${conn.id} failed: $e');
       }
     }
+    return sent;
   }
 
   /// True when any TNC (Serial, Classic BT, or BLE) is currently live.

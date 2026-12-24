@@ -2180,15 +2180,18 @@ dead isolate's port fails silently.
 ### Decision
 
 - The background isolate decides *when* to transmit; `TxService` on the main isolate decides *where*.
-  Requests are `transmit_beacon` / `transmit_bulletin`, answered by `transmit_ack {accepted}`.
+  Requests are `transmit_beacon` / `transmit_bulletin`, answered by `transmit_ack {accepted}` and then
+  `transmit_result {sent}`.
   `accepted` is false when unlicensed or nothing suitable is connected, and that answer is final.
 - The ack is sent before transmitting, so a slow TNC write is not mistaken for a dead isolate.
 - With no ack within 10 s, packets bound for APRS-IS use a one-shot socket. It honours the license
   setting, the beaconing flag, the server override and the user's last connect/disconnect choice, and
   waits for a verified `# logresp`.
-- Each request expires at the same 10 s deadline, so a main isolate that wakes late drops it instead of
-  sending a duplicate.
-- Beacons and bulletins are recorded as sent only when accepted.
+- Each request expires after 5 s, so a main isolate that wakes late drops it instead of sending a
+  duplicate. The other 5 s let an ack sent at the last moment still arrive.
+- Beacons and bulletins are recorded as sent only when a connection took the packet without error.
+- When the Flutter engine is torn down (`detached`), the main isolate destroys its APRS-IS socket.
+  The process survives, and would otherwise keep a second, unread login open.
 - `TxService` logs what it sends, tagged with the real transport. The background isolate reports only
   packets sent over its fallback socket; the old `beacon_sent` / `bulletin_sent` relay logged a second,
   phantom APRS-IS copy of every background packet.
@@ -2198,5 +2201,7 @@ dead isolate's port fails silently.
 
 - A backgrounded app no longer logs in to APRS-IS when the user has disconnected it.
 - RF beacons and bulletins still stop when the app is swiped away, since the TNC connection dies with it.
-- "Accepted" means handed to a live connection, not confirmed on air, as in the foreground.
+- "Sent" means written to a live connection without error, not confirmed on air.
+- If the main isolate dies between accepting a request and reporting the result, that packet is not
+  recorded and not retried over the fallback; a bulletin is retried on a later tick.
 - The cross-isolate duplicate-send race between the two bulletin schedulers (#124) is not addressed here.

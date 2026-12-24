@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:meridian_aprs/core/connection/aprs_is_connection.dart';
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
+import 'package:meridian_aprs/core/transport/aprs_is_transport.dart';
 import 'package:meridian_aprs/services/background_service_manager.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
 import 'package:meridian_aprs/services/station_settings_service.dart';
@@ -545,6 +550,45 @@ void main() {
   // beaconing alone must NOT keep the FGS up. The BG-beacon gate
   // (`_evaluateBgBeaconSignal`) requires both intent (beaconing active,
   // non-manual) AND a connected transport.
+  test(
+    'engine teardown closes the APRS-IS socket, keeps auto-connect',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final closed = Completer<void>();
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((s) {
+        s.done.ignore();
+        s.listen((_) {}, onError: (_) {}, onDone: closed.complete);
+      });
+      final conn = AprsIsConnection(
+        AprsIsTransport(host: '127.0.0.1', port: server.port, loginLine: ''),
+      );
+      final deps = await _buildDeps();
+      deps.registry.register(conn);
+      final fake = FakeForegroundServiceApi();
+      final manager = BackgroundServiceManager(
+        registry: deps.registry,
+        beaconing: deps.beaconing,
+        tx: deps.tx,
+        taskApi: fake,
+      )..setStateForTest(BackgroundServiceState.running);
+      await conn.connect();
+
+      var notified = 0;
+      manager.addListener(() => notified++);
+      manager.debugHandleDetached();
+      await closed.future.timeout(const Duration(seconds: 5));
+
+      expect(conn.isConnected, isFalse);
+      expect(conn.autoConnect, isTrue);
+      expect(notified, 0, reason: 'must not react as if the user disconnected');
+      expect(fake.stopCallCount, 0);
+      manager.dispose();
+      await conn.dispose();
+      await server.close();
+    },
+  );
+
   group('BackgroundServiceManager — starting the service', () {
     Future<(BackgroundServiceManager, FakeForegroundServiceApi)> build({
       required bool startSucceeds,

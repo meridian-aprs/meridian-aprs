@@ -149,6 +149,8 @@ class AprsIsConnection extends MeridianConnection {
   @override
   Future<void> sendLine(String aprsLine, {List<String>? digipeaterPath}) async {
     // digipeaterPath is ignored — APRS-IS has no concept of a digipeater path.
+    // The transport silently drops writes with no socket, so check here.
+    if (!isConnected) throw StateError('APRS-IS is not connected');
     _transport.sendLine('$aprsLine\r\n');
   }
 
@@ -192,6 +194,15 @@ class AprsIsConnection extends MeridianConnection {
     await _transport.forceReset();
     await _transport.connect();
     notifyListeners();
+  }
+
+  /// Drop the socket because the hosting isolate is about to be destroyed.
+  ///
+  /// The process outlives the isolate when the Android foreground service is
+  /// running, and would otherwise keep an unread, logged-in socket open. Leaves
+  /// auto-connect alone. The socket is destroyed synchronously.
+  void closeForShutdown() {
+    _transport.forceReset(); // ignore: unawaited_futures
   }
 
   @override

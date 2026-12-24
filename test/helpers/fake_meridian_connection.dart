@@ -58,9 +58,13 @@ class FakeMeridianConnection extends MeridianConnection {
 
   @override
   Future<void> sendLine(String aprsLine, {List<String>? digipeaterPath}) async {
+    await onSend?.call();
     lastSentLine = aprsLine;
     lastSentDigipeaterPath = digipeaterPath;
   }
+
+  /// Runs before a send is recorded; throw from it to simulate a failed send.
+  Future<void> Function()? onSend;
 
   /// Test helpers: records the most recent call for assertion.
   String? lastSentLine;

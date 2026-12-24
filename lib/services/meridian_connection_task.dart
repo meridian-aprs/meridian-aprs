@@ -78,12 +78,18 @@ class MeridianConnectionTask extends TaskHandler {
   final AprsIsOneShotSender _oneShotSender;
 
   /// How long the main isolate has to answer a transmit request before it is
-  /// presumed gone. Also the request's expiry, so a late main isolate can't
-  /// send a packet this isolate already sent.
+  /// presumed gone. Requests expire at half this, which leaves the other half
+  /// for the ack to arrive: a main isolate that accepts at the last moment must
+  /// not be mistaken for a dead one, or the packet would go out twice.
   final Duration _ackTimeout;
+
+  /// How long an accepted request may take to transmit. Generous because BLE
+  /// writes can queue; hitting it means the main isolate died mid-send.
+  static const _resultTimeout = Duration(seconds: 60);
 
   int _nextRequestId = 0;
   final Map<int, Completer<bool>> _pendingAcks = {};
+  final Map<int, Completer<bool>> _pendingResults = {};
 
   Timer? _beaconTimer;
   Timer? _bulletinTimer;
@@ -201,6 +207,8 @@ class MeridianConnectionTask extends TaskHandler {
             null; // Stop onRepeatEvent updating notification after handoff
       case 'transmit_ack':
         _pendingAcks.remove(msg['id'])?.complete(msg['accepted'] == true);
+      case 'transmit_result':
+        _pendingResults.remove(msg['id'])?.complete(msg['sent'] == true);
     }
   }
 
@@ -509,7 +517,7 @@ class MeridianConnectionTask extends TaskHandler {
 
   /// Asks the main isolate to transmit [request], falling back to a one-shot
   /// APRS-IS socket when it doesn't answer. Returns whether the packet was
-  /// accepted for transmission.
+  /// handed to at least one connection without error.
   ///
   /// A "no" from the main isolate is final: nothing suitable is connected, and
   /// opening a socket here would override the user's settings.
@@ -522,20 +530,34 @@ class MeridianConnectionTask extends TaskHandler {
     final id = _nextRequestId++;
     final ack = Completer<bool>();
     _pendingAcks[id] = ack;
+    final result = Completer<bool>();
+    _pendingResults[id] = result;
     _sendToMain({
       ...request,
       'id': id,
-      'expires_ms': _clock().add(_ackTimeout).millisecondsSinceEpoch,
+      'expires_ms': _clock().add(_ackTimeout ~/ 2).millisecondsSinceEpoch,
     });
     try {
-      return await ack.future.timeout(_ackTimeout);
+      if (!await ack.future.timeout(_ackTimeout)) return false;
+      // Once accepted, never fall back: the packet may already be on the air.
+      return await result.future.timeout(
+        _resultTimeout,
+        onTimeout: () => false,
+      );
     } on TimeoutException {
+      // No ack: the main isolate is gone, and any TNC connection with it.
+    } finally {
       _pendingAcks.remove(id);
+      _pendingResults.remove(id);
     }
 
-    // Main isolate is gone, and any TNC connection with it.
-    if (!allowAprsIsFallback()) return false;
-    if (!AprsIsConnection.autoConnectFrom(prefs)) return false;
+    bool permitted() =>
+        StationSettingsService.isLicensedFrom(prefs) &&
+        AprsIsConnection.autoConnectFrom(prefs) &&
+        allowAprsIsFallback();
+    // Settings may have changed during the GPS fix or the wait above.
+    await prefs.reload();
+    if (!permitted()) return false;
     try {
       final server = AprsIsConnection.serverFrom(prefs);
       final credentials = ConnectionCredentials(
@@ -548,8 +570,9 @@ class MeridianConnectionTask extends TaskHandler {
               CredentialKey.aprsIsPasscode,
             ) ??
             '',
-        isLicensed: true, // Callers have already checked.
+        isLicensed: true, // Checked by permitted().
       );
+      if (!permitted()) return false;
       await _oneShotSender(
         host: server.host,
         port: server.port,
@@ -671,7 +694,11 @@ class MeridianConnectionTask extends TaskHandler {
       if (transmitted) {
         // Write-through to the shared DB. The main-isolate BulletinService
         // watch reflects the bump on resume without an explicit re-read.
-        await db.bulletinDao.recordOutgoingTransmission(ob.id, now);
+        await db.bulletinDao.recordOutgoingTransmission(
+          ob.id,
+          now,
+          ifUnchanged: ob,
+        );
       }
     }
   }

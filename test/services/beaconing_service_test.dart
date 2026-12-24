@@ -32,8 +32,9 @@ class _RecordingTxService extends TxService {
   final List<String> sentBeacons = [];
 
   @override
-  Future<void> sendBeacon(String aprsLine) async {
+  Future<bool> sendBeacon(String aprsLine) async {
     sentBeacons.add(aprsLine);
+    return true;
   }
 }
 
