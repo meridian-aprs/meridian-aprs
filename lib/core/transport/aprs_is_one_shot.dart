@@ -12,11 +12,15 @@ import 'dart:io';
 /// `# logresp` before sending. Throws if the connection fails, no `logresp`
 /// arrives within [timeout], or the login is unverified (the server would
 /// silently discard the packet).
+///
+/// [stillAllowed] is asked immediately before the packet is written, after the
+/// connect and login waits; returning false abandons the send with an error.
 Future<void> sendAprsIsOneShot({
   required String host,
   required int port,
   required String loginLine,
   required String line,
+  required Future<bool> Function() stillAllowed,
   Duration timeout = const Duration(seconds: 15),
   Duration closeGrace = const Duration(seconds: 5),
 }) async {
@@ -51,9 +55,17 @@ Future<void> sendAprsIsOneShot({
   try {
     socket.done.ignore();
     socket.write(loginLine);
-    if ((await logresp.future.timeout(timeout)).contains('unverified')) {
-      throw const SocketException('APRS-IS login unverified');
+    // `user CALL pass …` must be answered by `# logresp CALL verified…`.
+    final callsign = loginLine.split(' ')[1].toUpperCase();
+    final reply = (await logresp.future.timeout(
+      timeout,
+    )).split(RegExp(r'[ ,]+'));
+    if (reply.length < 4 ||
+        reply[2].toUpperCase() != callsign ||
+        reply[3] != 'verified') {
+      throw const SocketException('APRS-IS login not verified');
     }
+    if (!await stillAllowed()) throw StateError('Send no longer allowed');
     socket.write('$line\r\n');
     await socket.flush();
     // Half-close, then give the server time to read everything and hang up.

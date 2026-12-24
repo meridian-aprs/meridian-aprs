@@ -38,6 +38,7 @@ typedef AprsIsOneShotSender =
       required int port,
       required String loginLine,
       required String line,
+      required Future<bool> Function() stillAllowed,
     });
 
 /// Background-isolate [TaskHandler] that keeps the Android foreground service
@@ -87,7 +88,9 @@ class MeridianConnectionTask extends TaskHandler {
   /// writes can queue; hitting it means the main isolate died mid-send.
   static const _resultTimeout = Duration(seconds: 60);
 
-  int _nextRequestId = 0;
+  /// Seeded from the clock so that a reply to a previous instance of this task
+  /// (the OS can restart the service) never matches a new request.
+  late int _nextRequestId = _clock().microsecondsSinceEpoch;
   final Map<int, Completer<bool>> _pendingAcks = {};
   final Map<int, Completer<bool>> _pendingResults = {};
 
@@ -551,33 +554,39 @@ class MeridianConnectionTask extends TaskHandler {
       _pendingResults.remove(id);
     }
 
-    bool permitted() =>
-        StationSettingsService.isLicensedFrom(prefs) &&
-        AprsIsConnection.autoConnectFrom(prefs) &&
-        allowAprsIsFallback();
-    // Settings may have changed during the GPS fix or the wait above.
-    await prefs.reload();
-    if (!permitted()) return false;
+    ConnectionCredentials credentialsWith(String passcode) =>
+        ConnectionCredentials(
+          callsign: (prefs.getString('user_callsign') ?? '').toUpperCase(),
+          ssid: prefs.getInt('user_ssid') ?? 0,
+          passcode: passcode,
+          isLicensed: true, // Checked by permitted().
+        );
+    // Re-reads settings each time: they may change during any of the waits.
+    Future<bool> permitted() async {
+      await prefs.reload();
+      return StationSettingsService.isLicensedFrom(prefs) &&
+          AprsIsConnection.autoConnectFrom(prefs) &&
+          // The packet must still match the station we would log in as.
+          line.startsWith('${credentialsWith('').fullAddress}>') &&
+          allowAprsIsFallback();
+    }
+
+    if (!await permitted()) return false;
     try {
       final server = AprsIsConnection.serverFrom(prefs);
-      final credentials = ConnectionCredentials(
-        callsign: (prefs.getString('user_callsign') ?? '').toUpperCase(),
-        ssid: prefs.getInt('user_ssid') ?? 0,
-        // Secure storage is process-scoped and the plugin initialises itself
-        // per isolate, so this read works from the background.
-        passcode:
-            await (_credentialStore ?? FlutterSecureCredentialStore()).read(
-              CredentialKey.aprsIsPasscode,
-            ) ??
-            '',
-        isLicensed: true, // Checked by permitted().
-      );
-      if (!permitted()) return false;
+      // Secure storage is process-scoped and the plugin initialises itself per
+      // isolate, so this read works from the background.
+      final passcode =
+          await (_credentialStore ?? FlutterSecureCredentialStore()).read(
+            CredentialKey.aprsIsPasscode,
+          );
+      final credentials = credentialsWith(passcode ?? '');
       await _oneShotSender(
         host: server.host,
         port: server.port,
         loginLine: credentials.aprsIsLoginLine,
         line: line,
+        stillAllowed: permitted,
       );
       // TxService logs everything it sends itself, so only this path reports.
       // Delivered if the main isolate was merely stalled; lost if it is gone.

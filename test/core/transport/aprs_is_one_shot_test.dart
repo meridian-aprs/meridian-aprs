@@ -38,14 +38,17 @@ void main() {
     });
   }
 
-  Future<void> send({Duration timeout = const Duration(seconds: 5)}) =>
-      sendAprsIsOneShot(
-        host: '127.0.0.1',
-        port: server.port,
-        loginLine: 'user N0CALL pass 1 vers test\r\n',
-        line: 'N0CALL>APMDN0:>hi',
-        timeout: timeout,
-      );
+  Future<void> send({
+    Duration timeout = const Duration(seconds: 5),
+    bool allowed = true,
+  }) => sendAprsIsOneShot(
+    host: '127.0.0.1',
+    port: server.port,
+    loginLine: 'user N0CALL pass 1 vers test\r\n',
+    line: 'N0CALL>APMDN0:>hi',
+    timeout: timeout,
+    stillAllowed: () async => allowed,
+  );
 
   tearDown(() => server.close());
 
@@ -91,6 +94,20 @@ void main() {
   test('throws without sending when unverified', () async {
     await serve('# logresp N0CALL unverified, server TEST');
     await expectLater(send(), throwsA(isA<SocketException>()));
+    await closed.future.timeout(const Duration(seconds: 5));
+    expect(received, hasLength(1));
+  });
+
+  test('throws without sending when the reply is for another login', () async {
+    await serve('# logresp N1CALL verified, server TEST');
+    await expectLater(send(), throwsA(isA<SocketException>()));
+    await closed.future.timeout(const Duration(seconds: 5));
+    expect(received, hasLength(1));
+  });
+
+  test('throws without sending when no longer allowed after login', () async {
+    await serve('# logresp N0CALL verified, server TEST');
+    await expectLater(send(allowed: false), throwsStateError);
     await closed.future.timeout(const Duration(seconds: 5));
     expect(received, hasLength(1));
   });

@@ -29,6 +29,7 @@ void main() {
   late BackgroundServiceManager manager;
   late MeridianConnectionTask task;
   late List<Map<dynamic, dynamic>> toMain;
+  Future<void> Function()? duringLogin;
   late List<(String, PacketSource)> logged;
   late List<({String host, int port, String login, String line})> oneShots;
 
@@ -82,6 +83,7 @@ void main() {
       onFallbackSent: (line) => logged.add((line, PacketSource.aprsIs)),
     );
     toMain = [];
+    duringLogin = null;
     oneShots = [];
     task = MeridianConnectionTask(
       credentialStore: store,
@@ -96,7 +98,10 @@ void main() {
             required port,
             required loginLine,
             required line,
+            required stillAllowed,
           }) async {
+            await duringLogin?.call();
+            if (!await stillAllowed()) throw StateError('not allowed');
             oneShots.add((
               host: host,
               port: port,
@@ -306,6 +311,29 @@ void main() {
         await pending;
         expect(oneShots, isEmpty, reason: change.key);
       }
+    });
+
+    test('license or identity changed during login stops the send', () async {
+      for (final change in <Future<void> Function(SharedPreferences)>[
+        (p) => p.setBool('user_is_licensed', false),
+        (p) => p.setString('user_callsign', 'N1CALL'),
+      ]) {
+        await build(mainAlive: false, prefs: {'aprs_is_auto_connect': true});
+        duringLogin = () async => change(await SharedPreferences.getInstance());
+        await beacon();
+        expect(oneShots, isEmpty);
+        expect(await recorded(), isFalse);
+      }
+    });
+
+    test('a reply meant for an earlier task instance is ignored', () async {
+      await build(mainAlive: false, prefs: {'aprs_is_auto_connect': false});
+      final pending = beacon();
+      await pumpEventQueue(times: 5);
+      task.onReceiveData({'type': 'transmit_ack', 'id': 0, 'accepted': true});
+      task.onReceiveData({'type': 'transmit_result', 'id': 0, 'sent': true});
+      await pending;
+      expect(await recorded(), isFalse);
     });
 
     test('no fallback when beaconing stops while awaiting the ack', () async {

@@ -2187,6 +2187,8 @@ dead isolate's port fails silently.
 - With no ack within 10 s, packets bound for APRS-IS use a one-shot socket. It honours the license
   setting, the beaconing flag, the server override and the user's last connect/disconnect choice, and
   waits for a verified `# logresp`.
+- The fallback re-reads settings right before it writes the packet, and sends only if the server verified
+  this station's own login.
 - Each request expires after 5 s, so a main isolate that wakes late drops it instead of sending a
   duplicate. The other 5 s let an ack sent at the last moment still arrive.
 - Beacons and bulletins are recorded as sent only when a connection took the packet without error.
