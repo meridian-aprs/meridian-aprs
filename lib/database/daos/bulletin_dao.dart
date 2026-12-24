@@ -93,12 +93,29 @@ class BulletinDao extends DatabaseAccessor<MeridianDatabase>
     );
   }
 
-  Future<int> recordOutgoingTransmission(int id, DateTime ts) {
+  /// Bumps the transmission state of bulletin [id].
+  ///
+  /// Pass [ifUnchanged], the row as it was when sent, to skip the update when
+  /// the bulletin's content was edited meanwhile: the edit resets the state so
+  /// the new content goes out, and the old send must not use that up.
+  Future<int> recordOutgoingTransmission(
+    int id,
+    DateTime ts, {
+    OutgoingBulletinRow? ifUnchanged,
+  }) {
     return customUpdate(
       'UPDATE outgoing_bulletins '
       'SET last_transmitted_at = ?, transmission_count = transmission_count + 1 '
-      'WHERE id = ?',
-      variables: [Variable<int>(ts.millisecondsSinceEpoch), Variable<int>(id)],
+      'WHERE id = ?'
+      '${ifUnchanged == null ? '' : ' AND addressee = ? AND body = ?'}',
+      variables: [
+        Variable<int>(ts.millisecondsSinceEpoch),
+        Variable<int>(id),
+        if (ifUnchanged != null) ...[
+          Variable<String>(ifUnchanged.addressee),
+          Variable<String>(ifUnchanged.body),
+        ],
+      ],
       updates: {outgoingBulletins},
     );
   }

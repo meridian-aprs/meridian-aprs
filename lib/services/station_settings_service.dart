@@ -39,7 +39,7 @@ class StationSettingsService extends ChangeNotifier {
             _prefs.getInt(_keyLocationSource) ?? _defaultLocationSourceIndex(),
           ) ??
           LocationSource.gps,
-      _isLicensed = _prefs.getBool(_keyIsLicensed) ?? false,
+      _isLicensed = isLicensedFrom(_prefs),
       _passcode = '',
       _aprsIsFilter = _loadAprsIsFilter(_prefs);
 
@@ -57,6 +57,11 @@ class StationSettingsService extends ChangeNotifier {
   static const _keyManualLon = 'user_manual_lon';
   static const _keyLocationSource = 'user_location_source';
   static const _keyIsLicensed = 'user_is_licensed';
+
+  /// Licensed state read directly from [prefs], for the Android background
+  /// isolate, which has no [StationSettingsService].
+  static bool isLicensedFrom(SharedPreferences prefs) =>
+      prefs.getBool(_keyIsLicensed) ?? false;
 
   // APRS-IS filter configuration keys (v0.13).
   static const _keyAprsIsFilterPreset = 'aprs_is_filter_preset';

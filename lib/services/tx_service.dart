@@ -147,7 +147,9 @@ class TxService extends ChangeNotifier {
   /// receives the line with [rfPath] as the digipeater path. When [viaAprsIs]
   /// is true, the APRS-IS connection receives the line (paths ignored). If
   /// both are true and both are connected, the line goes to both.
-  Future<void> sendBulletin(
+  ///
+  /// Returns whether at least one connection took the line without error.
+  Future<bool> sendBulletin(
     String aprsLine, {
     required bool viaRf,
     required bool viaAprsIs,
@@ -155,88 +157,72 @@ class TxService extends ChangeNotifier {
   }) async {
     if (!_settings.isLicensed) {
       _rejectUnlicensed('bulletin TX');
-      return;
+      return false;
     }
-    if (viaAprsIs) {
-      final conn = _registry.all
-          .where((c) => c.type == ConnectionType.aprsIs && c.isConnected)
-          .firstOrNull;
-      if (conn != null) {
-        try {
-          await conn.sendLine(aprsLine);
-          onSent?.call(aprsLine, _packetSourceFor(conn.type));
-        } catch (e) {
-          debugPrint('TxService: bulletin via APRS-IS failed: $e');
-        }
+    var sent = false;
+    for (final conn in bulletinTargets(viaRf: viaRf, viaAprsIs: viaAprsIs)) {
+      try {
+        await conn.sendLine(
+          aprsLine,
+          digipeaterPath: conn.type == ConnectionType.aprsIs ? null : rfPath,
+        );
+        sent = true;
+        onSent?.call(aprsLine, _packetSourceFor(conn.type));
+      } catch (e) {
+        debugPrint('TxService: bulletin via ${conn.id} failed: $e');
       }
     }
-    if (viaRf) {
-      final conn = _registry.all
-          .where(
-            (c) =>
-                (c.type == ConnectionType.serialTnc ||
-                    c.type == ConnectionType.classicBtTnc ||
-                    c.type == ConnectionType.bleTnc) &&
-                c.isConnected,
-          )
-          .firstOrNull;
-      if (conn != null) {
-        try {
-          await conn.sendLine(aprsLine, digipeaterPath: rfPath);
-          onSent?.call(aprsLine, _packetSourceFor(conn.type));
-        } catch (e) {
-          debugPrint('TxService: bulletin via RF (${conn.id}) failed: $e');
-        }
-      }
-    }
+    return sent;
   }
+
+  /// Connections [sendBulletin] would transmit on right now: APRS-IS and/or
+  /// the first live TNC. Empty when the user is unlicensed.
+  List<MeridianConnection> bulletinTargets({
+    required bool viaRf,
+    required bool viaAprsIs,
+  }) {
+    if (!_settings.isLicensed) return const [];
+    final live = _registry.connected;
+    return [
+      if (viaAprsIs)
+        ...live.where((c) => c.type == ConnectionType.aprsIs).take(1),
+      if (viaRf) ...live.where((c) => c.type != ConnectionType.aprsIs).take(1),
+    ];
+  }
+
+  /// Connections [sendBeacon] would transmit on right now: every live one with
+  /// [MeridianConnection.beaconingEnabled]. Empty when the user is unlicensed.
+  List<MeridianConnection> get beaconTargets =>
+      _registry.all.where(_isBeaconTarget).toList();
+
+  bool _isBeaconTarget(MeridianConnection c) =>
+      _settings.isLicensed && c.isConnected && c.beaconingEnabled;
 
   /// Fan out [aprsLine] to every connection where
   /// [MeridianConnection.beaconingEnabled] is true and the connection is live.
   ///
   /// Each connection is attempted independently — a failure on one does not
-  /// block the others.
+  /// block the others. Returns whether at least one took the line without error.
   ///
   /// No-op when the user is unlicensed — TX is unconditionally blocked.
-  Future<void> sendBeacon(String aprsLine) async {
+  Future<bool> sendBeacon(String aprsLine) async {
     if (!_settings.isLicensed) {
       _rejectUnlicensed('beacon TX');
-      return;
+      return false;
     }
+    var sent = false;
     for (final conn in _registry.all) {
-      if (conn.beaconingEnabled && conn.isConnected) {
-        try {
-          await conn.sendLine(aprsLine);
-          onSent?.call(aprsLine, _packetSourceFor(conn.type));
-        } catch (e) {
-          debugPrint('TxService: sendBeacon via ${conn.id} failed: $e');
-        }
+      // Checked per send: settings can change while an earlier one is awaited.
+      if (!_isBeaconTarget(conn)) continue;
+      try {
+        await conn.sendLine(aprsLine);
+        sent = true;
+        onSent?.call(aprsLine, _packetSourceFor(conn.type));
+      } catch (e) {
+        debugPrint('TxService: sendBeacon via ${conn.id} failed: $e');
       }
     }
-  }
-
-  /// Send [aprsLine] to the first connected TNC (Serial, Classic BT, or BLE).
-  ///
-  /// Used by [BackgroundServiceManager] to forward background-isolate IPC
-  /// beacon/bulletin requests to the live TNC connection. [digipeaterPath]
-  /// overrides the default digipeater aliases (bulletins use WIDE2-2).
-  Future<void> sendViaTncOnly(
-    String aprsLine, {
-    List<String>? digipeaterPath,
-  }) async {
-    final conn = _registry.all
-        .where(
-          (c) =>
-              (c.type == ConnectionType.serialTnc ||
-                  c.type == ConnectionType.classicBtTnc ||
-                  c.type == ConnectionType.bleTnc) &&
-              c.isConnected,
-        )
-        .firstOrNull;
-    if (conn != null) {
-      await conn.sendLine(aprsLine, digipeaterPath: digipeaterPath);
-      onSent?.call(aprsLine, _packetSourceFor(conn.type));
-    }
+    return sent;
   }
 
   /// True when any TNC (Serial, Classic BT, or BLE) is currently live.

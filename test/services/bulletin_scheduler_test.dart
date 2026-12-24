@@ -35,13 +35,14 @@ class _RecordingTxService extends TxService {
   final List<_RecordedSend> sends;
 
   @override
-  Future<void> sendBulletin(
+  Future<bool> sendBulletin(
     String aprsLine, {
     required bool viaRf,
     required bool viaAprsIs,
     List<String>? rfPath,
   }) async {
     sends.add(_RecordedSend(aprsLine, viaRf, viaAprsIs, rfPath));
+    return true;
   }
 }
 

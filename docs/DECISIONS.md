@@ -1415,7 +1415,7 @@ The result was duplicate listener machinery for every transport, dead broadcast 
 
 `ConnectionRegistry`'s broadcast plumbing is preserved unchanged and is now a real, used seam: `registry.lines` has exactly one production consumer, but the broadcast contract means future consumers (logging tap, TX confirmation observer, replay capture) can attach without touching either layer.
 
-`StationService.ingestLine(...)` remains public unchanged — it is the synchronous direct-injection seam used by ~30 service tests and by the background-isolate packet relay (`BackgroundServiceManager.onPacketLogged`). Both `attach` and `ingestLine` ultimately route through the same `_handleLine`.
+`StationService.ingestLine(...)` remains public unchanged — it is the synchronous direct-injection seam used by ~30 service tests. Both `attach` and `ingestLine` ultimately route through the same `_handleLine`.
 
 ### Alternatives considered
 
@@ -2157,3 +2157,53 @@ to AGP's built-in Kotlin in 11.0.0.
 - Any future Android plugin that still applies KGP will break the build, and will need an upgrade, a
   stub like the one in ADR-073, or a fork.
 - `android.newDsl=false` is still set, and moving off it is separate work.
+
+---
+
+## ADR-075: Android background TX goes through the main isolate's `TxService`
+
+**Date:** 2026-12-24
+**Status:** Accepted
+**Milestone:** v0.22 — Polish & A11y (#138)
+**Related:** ADR-025 (foreground service), ADR-029 (per-connection beaconing), ADR-045 (receive-only mode), ADR-057 (bulletins)
+
+### Context
+
+The background isolate had its own copy of the transmit logic, and it drifted: it ignored the license
+setting, the Classic BT flag, per-connection flags for TNCs and the server override, and it opened a
+second APRS-IS login alongside the persistent one.
+
+Forwarding everything over IPC is not enough by itself. The service is declared `stopWithTask="false"`,
+so after the user swipes the app away the background isolate outlives the main one, and sending to a
+dead isolate's port fails silently.
+
+### Decision
+
+- The background isolate decides *when* to transmit; `TxService` on the main isolate decides *where*.
+  Requests are `transmit_beacon` / `transmit_bulletin`, answered by `transmit_ack {accepted}` and then
+  `transmit_result {sent}`.
+  `accepted` is false when unlicensed or nothing suitable is connected, and that answer is final.
+- The ack is sent before transmitting, so a slow TNC write is not mistaken for a dead isolate.
+- With no ack within 10 s, packets bound for APRS-IS use a one-shot socket. It honours the license
+  setting, the beaconing flag, the server override and the user's last connect/disconnect choice, and
+  waits for a verified `# logresp`.
+- The fallback re-reads settings right before it writes the packet, and sends only if the server verified
+  this station's own login.
+- Each request expires after 5 s, so a main isolate that wakes late drops it instead of sending a
+  duplicate. The other 5 s let an ack sent at the last moment still arrive.
+- Beacons and bulletins are recorded as sent only when a connection took the packet without error.
+- When the Flutter engine is torn down (`detached`), the main isolate destroys its APRS-IS socket.
+  The process survives, and would otherwise keep a second, unread login open.
+- `TxService` logs what it sends, tagged with the real transport. The background isolate reports only
+  packets sent over its fallback socket; the old `beacon_sent` / `bulletin_sent` relay logged a second,
+  phantom APRS-IS copy of every background packet.
+- `TxService.sendViaTncOnly` is removed; it had no other callers.
+
+### Consequences
+
+- A backgrounded app no longer logs in to APRS-IS when the user has disconnected it.
+- RF beacons and bulletins still stop when the app is swiped away, since the TNC connection dies with it.
+- "Sent" means written to a live connection without error, not confirmed on air.
+- If the main isolate dies between accepting a request and reporting the result, that packet is not
+  recorded and not retried over the fallback; a bulletin is retried on a later tick.
+- The cross-isolate duplicate-send race between the two bulletin schedulers (#124) is not addressed here.

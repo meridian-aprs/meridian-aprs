@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:meridian_aprs/core/connection/aprs_is_connection.dart';
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
+import 'package:meridian_aprs/core/transport/aprs_is_transport.dart';
 import 'package:meridian_aprs/services/background_service_manager.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
 import 'package:meridian_aprs/services/station_settings_service.dart';
@@ -326,49 +331,8 @@ void main() {
   });
 
   group('BackgroundServiceManager — IPC packet ingest', () {
-    test('beacon_sent IPC with aprs_line invokes onPacketLogged', () async {
-      final deps = await _buildDeps();
-      final logged = <String>[];
-      final manager = BackgroundServiceManager(
-        registry: deps.registry,
-        beaconing: deps.beaconing,
-        tx: deps.tx,
-        taskApi: FakeForegroundServiceApi(),
-        onPacketLogged: logged.add,
-      );
-
-      manager.debugDispatchTaskData({
-        'type': 'beacon_sent',
-        'ts': 123,
-        'aprs_line': 'NOCALL-7>APMDN0:=4012.34N/07412.34W>test',
-      });
-
-      expect(logged, ['NOCALL-7>APMDN0:=4012.34N/07412.34W>test']);
-      manager.dispose();
-    });
-
-    test('bulletin_sent IPC with aprs_line invokes onPacketLogged', () async {
-      final deps = await _buildDeps();
-      final logged = <String>[];
-      final manager = BackgroundServiceManager(
-        registry: deps.registry,
-        beaconing: deps.beaconing,
-        tx: deps.tx,
-        taskApi: FakeForegroundServiceApi(),
-        onPacketLogged: logged.add,
-      );
-
-      manager.debugDispatchTaskData({
-        'type': 'bulletin_sent',
-        'aprs_line': 'NOCALL-7>APMDN0::BLN0     :Net at 8pm',
-      });
-
-      expect(logged, ['NOCALL-7>APMDN0::BLN0     :Net at 8pm']);
-      manager.dispose();
-    });
-
     test(
-      'beacon_sent IPC without aprs_line is a no-op (legacy payload safety)',
+      'aprs_is_fallback_sent IPC with aprs_line invokes onFallbackSent',
       () async {
         final deps = await _buildDeps();
         final logged = <String>[];
@@ -377,18 +341,38 @@ void main() {
           beaconing: deps.beaconing,
           tx: deps.tx,
           taskApi: FakeForegroundServiceApi(),
-          onPacketLogged: logged.add,
+          onFallbackSent: logged.add,
         );
 
-        manager.debugDispatchTaskData({'type': 'beacon_sent', 'ts': 123});
+        manager.debugDispatchTaskData({
+          'type': 'aprs_is_fallback_sent',
+          'aprs_line': 'NOCALL-7>APMDN0:=4012.34N/07412.34W>test',
+        });
 
-        expect(logged, isEmpty);
+        expect(logged, ['NOCALL-7>APMDN0:=4012.34N/07412.34W>test']);
         manager.dispose();
       },
     );
 
+    test('aprs_is_fallback_sent IPC without aprs_line is a no-op', () async {
+      final deps = await _buildDeps();
+      final logged = <String>[];
+      final manager = BackgroundServiceManager(
+        registry: deps.registry,
+        beaconing: deps.beaconing,
+        tx: deps.tx,
+        taskApi: FakeForegroundServiceApi(),
+        onFallbackSent: logged.add,
+      );
+
+      manager.debugDispatchTaskData({'type': 'aprs_is_fallback_sent'});
+
+      expect(logged, isEmpty);
+      manager.dispose();
+    });
+
     test(
-      'IPC dispatch without onPacketLogged callback does not throw',
+      'IPC dispatch without onFallbackSent callback does not throw',
       () async {
         final deps = await _buildDeps();
         final manager = BackgroundServiceManager(
@@ -400,8 +384,7 @@ void main() {
 
         expect(
           () => manager.debugDispatchTaskData({
-            'type': 'beacon_sent',
-            'ts': 123,
+            'type': 'aprs_is_fallback_sent',
             'aprs_line': 'X>Y:=test',
           }),
           returnsNormally,
@@ -567,6 +550,86 @@ void main() {
   // beaconing alone must NOT keep the FGS up. The BG-beacon gate
   // (`_evaluateBgBeaconSignal`) requires both intent (beaconing active,
   // non-manual) AND a connected transport.
+  test(
+    'engine teardown closes the APRS-IS socket, keeps auto-connect',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final closed = Completer<void>();
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((s) {
+        s.done.ignore();
+        s.listen((_) {}, onError: (_) {}, onDone: closed.complete);
+      });
+      final conn = AprsIsConnection(
+        AprsIsTransport(host: '127.0.0.1', port: server.port, loginLine: ''),
+      );
+      final deps = await _buildDeps();
+      deps.registry.register(conn);
+      final fake = FakeForegroundServiceApi();
+      final manager = BackgroundServiceManager(
+        registry: deps.registry,
+        beaconing: deps.beaconing,
+        tx: deps.tx,
+        taskApi: fake,
+      )..setStateForTest(BackgroundServiceState.running);
+      await conn.connect();
+
+      var notified = 0;
+      manager.addListener(() => notified++);
+      manager.debugHandleDetached();
+      await closed.future.timeout(const Duration(seconds: 5));
+
+      expect(conn.isConnected, isFalse);
+      expect(conn.autoConnect, isTrue);
+      expect(notified, 0, reason: 'must not react as if the user disconnected');
+      expect(fake.stopCallCount, 0);
+      manager.dispose();
+      await conn.dispose();
+      await server.close();
+    },
+  );
+
+  group('BackgroundServiceManager — starting the service', () {
+    Future<(BackgroundServiceManager, FakeForegroundServiceApi)> build({
+      required bool startSucceeds,
+      required bool running,
+    }) async {
+      final deps = await _buildDeps();
+      final fake = FakeForegroundServiceApi(startReturnsSuccess: startSucceeds)
+        ..runningOverride = running;
+      final manager = BackgroundServiceManager(
+        registry: deps.registry,
+        beaconing: deps.beaconing,
+        tx: deps.tx,
+        taskApi: fake,
+      );
+      addTearDown(manager.dispose);
+      return (manager, fake);
+    }
+
+    test('concurrent starts issue a single request', () async {
+      final (manager, fake) = await build(startSucceeds: true, running: true);
+      final results = await Future.wait([
+        manager.debugStartForegroundService(),
+        manager.debugStartForegroundService(),
+      ]);
+      expect(results, [true, true]);
+      expect(fake.startCallCount, 1);
+    });
+
+    test('a failed start counts as up when the service is running', () async {
+      final (manager, _) = await build(startSucceeds: false, running: true);
+      expect(await manager.debugStartForegroundService(), isTrue);
+    });
+
+    test('a failed start with no service running is a failure', () async {
+      final (manager, fake) = await build(startSucceeds: false, running: false);
+      expect(await manager.debugStartForegroundService(), isFalse);
+      await manager.debugStartForegroundService();
+      expect(fake.startCallCount, 2, reason: 'later attempts must retry');
+    });
+  });
+
   group('BackgroundServiceManager — BG-beaconing dual gate', () {
     test(
       'beaconing-active alone does not trigger auto-start when no connections',

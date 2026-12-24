@@ -10,7 +10,22 @@ export '../transport/aprs_transport.dart' show ConnectionStatus;
 ///
 /// Used by the UI layer to dispatch connection-specific form builders and by
 /// [StationService] to tag ingested packets with the correct [PacketSource].
-enum ConnectionType { aprsIs, bleTnc, serialTnc, classicBtTnc }
+enum ConnectionType {
+  aprsIs('aprs_is'),
+  bleTnc('ble_tnc'),
+  serialTnc('serial_tnc'),
+  classicBtTnc('classic_bt_tnc');
+
+  const ConnectionType(this._prefsId);
+
+  final String _prefsId;
+
+  /// SharedPreferences key holding [MeridianConnection.beaconingEnabled] for
+  /// connections of this type (absent means enabled). Defined here so the
+  /// Android background isolate, which cannot reach [ConnectionRegistry],
+  /// covers every type the connections themselves do.
+  String get beaconingPrefsKey => 'beacon_enabled_$_prefsId';
+}
 
 /// Unified abstraction over all APRS transport connections.
 ///

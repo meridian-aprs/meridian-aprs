@@ -133,7 +133,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Beacon modes | `manual`, `auto` (fixed interval), `smart` (SmartBeaconing™) |
 | SmartBeaconing | Adaptive rate via speed + heading-change threshold; `turnSlope` units = degrees·mph (ADR-021) |
 | GPS source | `geolocator` package (foreground); platform background-location permission for backgrounded beaconing |
-| Per-connection enable | `conn.beaconingEnabled` toggle; persisted as `beacon_enabled_<id>` |
+| Per-connection enable | `conn.beaconingEnabled` toggle; persisted as `beacon_enabled_<id>`; applies equally to Android background beacons (ADR-075) |
 | TX routing | Unconditional Serial > Classic BT > BLE > APRS-IS (ADR-029, ADR-051); no per-message override |
 | Tocall | `APMDN0` (v0.x); `APMDN?` allocated for v1.0; `APMDNZ` reserved for dev/nightly |
 | Manual beacon | One-tap via `BeaconFAB` while in `manual` mode |

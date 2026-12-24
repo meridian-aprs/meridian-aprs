@@ -303,8 +303,8 @@ Future<void> main() async {
     registry: registry,
     beaconing: beaconingService,
     tx: txService,
-    onPacketLogged: (line) =>
-        service.ingestLine(line, source: PacketSource.aprsIs),
+    onFallbackSent: (line) =>
+        service.recordOutgoing(line, source: PacketSource.aprsIs),
     onResumed: bulletinService.refreshOutgoing,
   );
 

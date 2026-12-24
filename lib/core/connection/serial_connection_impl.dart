@@ -33,7 +33,7 @@ class SerialConnection extends MeridianConnection with ReconnectableMixin {
 
   final Clock _clock;
 
-  static const _kBeaconingKey = 'beacon_enabled_serial_tnc';
+  static final _kBeaconingKey = ConnectionType.serialTnc.beaconingPrefsKey;
 
   // ---------------------------------------------------------------------------
   // Persistent stream infrastructure
