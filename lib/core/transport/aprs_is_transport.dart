@@ -113,6 +113,9 @@ class AprsIsTransport implements AprsTransport {
     // Cancel any in-flight subscription from a previous connect() call.
     await _socketSubscription?.cancel();
     _socketSubscription = null;
+    // Never leave an earlier socket open: the server would see two logins.
+    _socket?.destroy();
+    _socket = null;
 
     _emitState(ConnectionStatus.connecting);
     try {
@@ -153,7 +156,9 @@ class AprsIsTransport implements AprsTransport {
 
       _socketSubscription = _socket!
           .cast<List<int>>()
-          .transform(utf8.decoder)
+          // Stations transmit arbitrary bytes; a strict decoder would turn one
+          // bad byte into a stream error and drop the connection (#137).
+          .transform(const Utf8Decoder(allowMalformed: true))
           .transform(const LineSplitter())
           .listen(
             (line) {
@@ -168,13 +173,17 @@ class AprsIsTransport implements AprsTransport {
               // are no-ops rather than throwing on the dead socket. Do NOT
               // propagate the error onto _controller — unhandled broadcast
               // errors crash the app. The caller observes the state change.
+              debugPrint('AprsIsTransport: connection error: $e');
               _cancelReadWatchdog();
+              _socket?.destroy();
               _socket = null;
               _socketSubscription = null;
               _emitState(ConnectionStatus.disconnected);
             },
             onDone: () {
+              debugPrint('AprsIsTransport: closed by server');
               _cancelReadWatchdog();
+              _socket?.destroy();
               _socket = null;
               _socketSubscription = null;
               _emitState(ConnectionStatus.disconnected);
