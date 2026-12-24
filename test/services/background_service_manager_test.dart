@@ -545,6 +545,47 @@ void main() {
   // beaconing alone must NOT keep the FGS up. The BG-beacon gate
   // (`_evaluateBgBeaconSignal`) requires both intent (beaconing active,
   // non-manual) AND a connected transport.
+  group('BackgroundServiceManager — starting the service', () {
+    Future<(BackgroundServiceManager, FakeForegroundServiceApi)> build({
+      required bool startSucceeds,
+      required bool running,
+    }) async {
+      final deps = await _buildDeps();
+      final fake = FakeForegroundServiceApi(startReturnsSuccess: startSucceeds)
+        ..runningOverride = running;
+      final manager = BackgroundServiceManager(
+        registry: deps.registry,
+        beaconing: deps.beaconing,
+        tx: deps.tx,
+        taskApi: fake,
+      );
+      addTearDown(manager.dispose);
+      return (manager, fake);
+    }
+
+    test('concurrent starts issue a single request', () async {
+      final (manager, fake) = await build(startSucceeds: true, running: true);
+      final results = await Future.wait([
+        manager.debugStartForegroundService(),
+        manager.debugStartForegroundService(),
+      ]);
+      expect(results, [true, true]);
+      expect(fake.startCallCount, 1);
+    });
+
+    test('a failed start counts as up when the service is running', () async {
+      final (manager, _) = await build(startSucceeds: false, running: true);
+      expect(await manager.debugStartForegroundService(), isTrue);
+    });
+
+    test('a failed start with no service running is a failure', () async {
+      final (manager, fake) = await build(startSucceeds: false, running: false);
+      expect(await manager.debugStartForegroundService(), isFalse);
+      await manager.debugStartForegroundService();
+      expect(fake.startCallCount, 2, reason: 'later attempts must retry');
+    });
+  });
+
   group('BackgroundServiceManager — BG-beaconing dual gate', () {
     test(
       'beaconing-active alone does not trigger auto-start when no connections',

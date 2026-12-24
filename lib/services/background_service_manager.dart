@@ -341,14 +341,7 @@ class BackgroundServiceManager extends ChangeNotifier
       await Permission.notification.request();
     }
 
-    final result = await _taskApi.startService(
-      serviceId: 1701,
-      notificationTitle: _buildTitle(),
-      notificationText: _buildBody(),
-      callback: startMeridianConnectionTask,
-    );
-
-    if (result is ServiceRequestSuccess) {
+    if (await _startForegroundService()) {
       _autoStarted = wasAutoStartPending;
       _setState(BackgroundServiceState.running);
       return true;
@@ -624,6 +617,37 @@ class BackgroundServiceManager extends ChangeNotifier
   @visibleForTesting
   Future<void> debugReconcileWithOs() => _reconcileWithOs();
 
+  Future<bool>? _startInFlight;
+
+  /// Starts the foreground service, or joins a start already in progress.
+  /// Returns whether the service is up.
+  ///
+  /// Listener churn while connecting calls this several times within a few
+  /// milliseconds, and the plugin fails any start that finds the service
+  /// already running. Treating that as an error would leave BSM believing a
+  /// live service is dead, which disables background beaconing, background
+  /// reconnect and notification updates.
+  Future<bool> _startForegroundService() => _startInFlight ??=
+      _doStartForegroundService().whenComplete(() => _startInFlight = null);
+
+  Future<bool> _doStartForegroundService() async {
+    final result = await _taskApi.startService(
+      serviceId: 1701,
+      notificationTitle: _buildTitle(),
+      notificationText: _buildBody(),
+      callback: startMeridianConnectionTask,
+    );
+    if (result is ServiceRequestFailure) {
+      debugPrint('BackgroundServiceManager: start failed: ${result.error}');
+      return _taskApi.isRunningService();
+    }
+    return true;
+  }
+
+  /// Test-only entrypoint; the production callers are Android-only.
+  @visibleForTesting
+  Future<bool> debugStartForegroundService() => _startForegroundService();
+
   Future<void> _maybeAutoStart() async {
     if (!Platform.isAndroid) return;
     if (isRunning || !_backgroundActivityEnabled) return;
@@ -652,14 +676,7 @@ class BackgroundServiceManager extends ChangeNotifier
     final notifStatus = await Permission.notification.status;
     if (!notifStatus.isGranted) return;
 
-    final result = await _taskApi.startService(
-      serviceId: 1701,
-      notificationTitle: _buildTitle(),
-      notificationText: _buildBody(),
-      callback: startMeridianConnectionTask,
-    );
-
-    if (result is ServiceRequestSuccess) {
+    if (await _startForegroundService()) {
       _autoStarted = true;
       _needsPermission = false;
       _setState(BackgroundServiceState.running);
