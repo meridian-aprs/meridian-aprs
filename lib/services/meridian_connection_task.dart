@@ -423,7 +423,7 @@ class MeridianConnectionTask extends TaskHandler {
     // Defense-in-depth: if `stop_beaconing` IPC landed between
     // `_onBeaconTimer` firing and this point, suppress the actual transmit
     // and the side-effects (`_lastBeaconTs`, `bg_last_beacon_ts`,
-    // `beacon_sent` IPC, notification body) so the BG isolate doesn't
+    // notification body) so the BG isolate doesn't
     // produce phantom log entries after the user disabled beaconing.
     if (!_wantsBeaconing) return;
 
@@ -497,12 +497,6 @@ class MeridianConnectionTask extends TaskHandler {
     // the BeaconingService timer on resume, even if the IPC message is delayed.
     await prefs.setInt('bg_last_beacon_ts', tsMs);
 
-    // Notify main isolate. This queues if the main isolate is suspended and
-    // delivers when it resumes. The aprs_line is included so the main isolate
-    // can self-ingest into StationService — same loopback semantics as the
-    // foreground BeaconingService.onBeaconSent callback.
-    _sendToMain({'type': 'beacon_sent', 'ts': tsMs, 'aprs_line': line});
-
     // Update notification body only — title is managed by BackgroundServiceManager
     // on the main isolate and reflects the actual connection state.
     await FlutterForegroundTask.updateService(
@@ -562,6 +556,9 @@ class MeridianConnectionTask extends TaskHandler {
         loginLine: credentials.aprsIsLoginLine,
         line: line,
       );
+      // TxService logs everything it sends itself, so only this path reports.
+      // Delivered if the main isolate was merely stalled; lost if it is gone.
+      _sendToMain({'type': 'aprs_is_fallback_sent', 'aprs_line': line});
       return true;
     } catch (e) {
       debugPrint('BG TX: APRS-IS fallback failed: $e');
@@ -675,11 +672,6 @@ class MeridianConnectionTask extends TaskHandler {
         // Write-through to the shared DB. The main-isolate BulletinService
         // watch reflects the bump on resume without an explicit re-read.
         await db.bulletinDao.recordOutgoingTransmission(ob.id, now);
-
-        // Notify main isolate so the line is self-ingested into StationService —
-        // mirrors the beacon_sent loopback so background-fired bulletins appear
-        // in the local packet log.
-        _sendToMain({'type': 'bulletin_sent', 'aprs_line': line});
       }
     }
   }

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:meridian_aprs/config/app_version.dart';
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
 import 'package:meridian_aprs/core/credentials/credential_key.dart';
+import 'package:meridian_aprs/core/packet/aprs_packet.dart';
 import 'package:meridian_aprs/database/meridian_database.dart';
 import 'package:meridian_aprs/services/background_service_manager.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
@@ -28,6 +29,7 @@ void main() {
   late BackgroundServiceManager manager;
   late MeridianConnectionTask task;
   late List<Map<dynamic, dynamic>> toMain;
+  late List<(String, PacketSource)> logged;
   late List<({String host, int port, String login, String line})> oneShots;
 
   /// [mainAlive] false simulates the app having been swiped away.
@@ -66,12 +68,18 @@ void main() {
       if (connected.contains(type)) c.setStatus(ConnectionStatus.connected);
       if (beaconingOff.contains(type)) await c.setBeaconingEnabled(false);
     }
-    final tx = TxService(registry, settings);
+    logged = [];
+    final tx = TxService(
+      registry,
+      settings,
+      onSent: (line, source) => logged.add((line, source)),
+    );
     manager = BackgroundServiceManager(
       registry: registry,
       beaconing: BeaconingService(settings, tx),
       tx: tx,
       sendToTask: (data) => task.onReceiveData(data),
+      onFallbackSent: (line) => logged.add((line, PacketSource.aprsIs)),
     );
     toMain = [];
     oneShots = [];
@@ -109,6 +117,10 @@ void main() {
       if (e.value.lastSentLine != null) e.key,
   };
 
+  Future<bool> recorded() async =>
+      (await SharedPreferences.getInstance()).getInt('bg_last_beacon_ts') !=
+      null;
+
   bool reported(String type) => toMain.any((m) => m['type'] == type);
 
   group('beacon, main isolate alive', () {
@@ -128,7 +140,14 @@ void main() {
       );
       await beacon();
       expect(sentOn(), {ConnectionType.classicBtTnc});
-      expect(reported('beacon_sent'), isTrue);
+      expect(await recorded(), isTrue);
+    });
+
+    test('BLE only: logged once, as BLE, never as APRS-IS', () async {
+      await build(connected: {ConnectionType.bleTnc});
+      await beacon();
+      await pumpEventQueue();
+      expect(logged.map((e) => e.$2), [PacketSource.bleTnc]);
     });
 
     test('skips a connected TNC with beaconing off', () async {
@@ -149,7 +168,7 @@ void main() {
       await beacon();
       expect(sentOn(), isEmpty);
       expect(oneShots, isEmpty);
-      expect(reported('beacon_sent'), isFalse);
+      expect(await recorded(), isFalse);
     });
 
     test('APRS-IS uses the persistent connection, no second login', () async {
@@ -217,19 +236,20 @@ void main() {
       );
       await beacon();
       expect(oneShots.single.host, 'example.org');
+      expect(reported('aprs_is_fallback_sent'), isTrue);
       expect(oneShots.single.port, 10152);
       expect(
         oneShots.single.login,
         'user N0CALL-9 pass 12345 vers meridian-aprs $kAppVersion\r\n',
       );
-      expect(reported('beacon_sent'), isTrue);
+      expect(await recorded(), isTrue);
     });
 
     test('no fallback when the user disconnected APRS-IS', () async {
       await build(mainAlive: false, prefs: {'aprs_is_auto_connect': false});
       await beacon();
       expect(oneShots, isEmpty);
-      expect(reported('beacon_sent'), isFalse);
+      expect(await recorded(), isFalse);
     });
 
     test('no fallback when APRS-IS beaconing is off', () async {
@@ -285,6 +305,11 @@ void main() {
         'WIDE2-1',
       ]);
       expect(oneShots, isEmpty);
+      expect(logged.map((e) => e.$2).toSet(), {
+        PacketSource.aprsIs,
+        PacketSource.classicBtTnc,
+      });
+      expect(logged, hasLength(2));
     });
 
     test('are not recorded as sent when nothing suitable is up', () async {

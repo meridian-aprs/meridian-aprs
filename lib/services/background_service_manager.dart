@@ -124,7 +124,7 @@ class BackgroundServiceManager extends ChangeNotifier
     required BeaconingService beaconing,
     required TxService tx,
     ForegroundServiceApi? taskApi,
-    void Function(String line)? onPacketLogged,
+    void Function(String line)? onFallbackSent,
     Future<void> Function()? onResumed,
     void Function(Object data)? sendToTask,
     Clock clock = DateTime.now,
@@ -132,7 +132,7 @@ class BackgroundServiceManager extends ChangeNotifier
        _beaconing = beaconing,
        _tx = tx,
        _taskApi = taskApi ?? const _DefaultForegroundServiceApi(),
-       _onPacketLogged = onPacketLogged,
+       _onFallbackSent = onFallbackSent,
        _onResumed = onResumed,
        _sendToTask = sendToTask ?? FlutterForegroundTask.sendDataToTask,
        _clock = clock {
@@ -157,12 +157,10 @@ class BackgroundServiceManager extends ChangeNotifier
   /// Delivers IPC to the background isolate. Injectable for tests.
   final void Function(Object data) _sendToTask;
 
-  /// Invoked when the background isolate reports a transmitted line
-  /// (`beacon_sent` / `bulletin_sent` IPC). Wire this to
-  /// [StationService.ingestLine] so background-fired packets appear in the
-  /// local packet log — same loopback semantics as
-  /// [BeaconingService.onBeaconSent] for the foreground path.
-  final void Function(String line)? _onPacketLogged;
+  /// Invoked when the background isolate reports a packet it sent over its own
+  /// APRS-IS fallback socket. Wire this to [StationService.recordOutgoing].
+  /// Everything else is logged by [TxService.onSent] with its real transport.
+  final void Function(String line)? _onFallbackSent;
 
   /// Invoked on `AppLifecycleState.resumed` while the foreground service is
   /// running. Wired to [BulletinService.refreshOutgoing] so the main isolate
@@ -516,12 +514,9 @@ class BackgroundServiceManager extends ChangeNotifier
                 : null,
           ),
         );
-      case 'beacon_sent':
+      case 'aprs_is_fallback_sent':
         final aprsLine = msg['aprs_line'] as String?;
-        if (aprsLine != null) _onPacketLogged?.call(aprsLine);
-      case 'bulletin_sent':
-        final aprsLine = msg['aprs_line'] as String?;
-        if (aprsLine != null) _onPacketLogged?.call(aprsLine);
+        if (aprsLine != null) _onFallbackSent?.call(aprsLine);
       case 'aprs_is_liveness_check':
         _checkAprsIsLiveness();
     }

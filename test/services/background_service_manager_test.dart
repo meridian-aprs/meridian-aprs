@@ -326,49 +326,8 @@ void main() {
   });
 
   group('BackgroundServiceManager — IPC packet ingest', () {
-    test('beacon_sent IPC with aprs_line invokes onPacketLogged', () async {
-      final deps = await _buildDeps();
-      final logged = <String>[];
-      final manager = BackgroundServiceManager(
-        registry: deps.registry,
-        beaconing: deps.beaconing,
-        tx: deps.tx,
-        taskApi: FakeForegroundServiceApi(),
-        onPacketLogged: logged.add,
-      );
-
-      manager.debugDispatchTaskData({
-        'type': 'beacon_sent',
-        'ts': 123,
-        'aprs_line': 'NOCALL-7>APMDN0:=4012.34N/07412.34W>test',
-      });
-
-      expect(logged, ['NOCALL-7>APMDN0:=4012.34N/07412.34W>test']);
-      manager.dispose();
-    });
-
-    test('bulletin_sent IPC with aprs_line invokes onPacketLogged', () async {
-      final deps = await _buildDeps();
-      final logged = <String>[];
-      final manager = BackgroundServiceManager(
-        registry: deps.registry,
-        beaconing: deps.beaconing,
-        tx: deps.tx,
-        taskApi: FakeForegroundServiceApi(),
-        onPacketLogged: logged.add,
-      );
-
-      manager.debugDispatchTaskData({
-        'type': 'bulletin_sent',
-        'aprs_line': 'NOCALL-7>APMDN0::BLN0     :Net at 8pm',
-      });
-
-      expect(logged, ['NOCALL-7>APMDN0::BLN0     :Net at 8pm']);
-      manager.dispose();
-    });
-
     test(
-      'beacon_sent IPC without aprs_line is a no-op (legacy payload safety)',
+      'aprs_is_fallback_sent IPC with aprs_line invokes onFallbackSent',
       () async {
         final deps = await _buildDeps();
         final logged = <String>[];
@@ -377,18 +336,38 @@ void main() {
           beaconing: deps.beaconing,
           tx: deps.tx,
           taskApi: FakeForegroundServiceApi(),
-          onPacketLogged: logged.add,
+          onFallbackSent: logged.add,
         );
 
-        manager.debugDispatchTaskData({'type': 'beacon_sent', 'ts': 123});
+        manager.debugDispatchTaskData({
+          'type': 'aprs_is_fallback_sent',
+          'aprs_line': 'NOCALL-7>APMDN0:=4012.34N/07412.34W>test',
+        });
 
-        expect(logged, isEmpty);
+        expect(logged, ['NOCALL-7>APMDN0:=4012.34N/07412.34W>test']);
         manager.dispose();
       },
     );
 
+    test('aprs_is_fallback_sent IPC without aprs_line is a no-op', () async {
+      final deps = await _buildDeps();
+      final logged = <String>[];
+      final manager = BackgroundServiceManager(
+        registry: deps.registry,
+        beaconing: deps.beaconing,
+        tx: deps.tx,
+        taskApi: FakeForegroundServiceApi(),
+        onFallbackSent: logged.add,
+      );
+
+      manager.debugDispatchTaskData({'type': 'aprs_is_fallback_sent'});
+
+      expect(logged, isEmpty);
+      manager.dispose();
+    });
+
     test(
-      'IPC dispatch without onPacketLogged callback does not throw',
+      'IPC dispatch without onFallbackSent callback does not throw',
       () async {
         final deps = await _buildDeps();
         final manager = BackgroundServiceManager(
@@ -400,8 +379,7 @@ void main() {
 
         expect(
           () => manager.debugDispatchTaskData({
-            'type': 'beacon_sent',
-            'ts': 123,
+            'type': 'aprs_is_fallback_sent',
             'aprs_line': 'X>Y:=test',
           }),
           returnsNormally,

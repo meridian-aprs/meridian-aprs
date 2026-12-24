@@ -1415,7 +1415,7 @@ The result was duplicate listener machinery for every transport, dead broadcast 
 
 `ConnectionRegistry`'s broadcast plumbing is preserved unchanged and is now a real, used seam: `registry.lines` has exactly one production consumer, but the broadcast contract means future consumers (logging tap, TX confirmation observer, replay capture) can attach without touching either layer.
 
-`StationService.ingestLine(...)` remains public unchanged — it is the synchronous direct-injection seam used by ~30 service tests and by the background-isolate packet relay (`BackgroundServiceManager.onPacketLogged`). Both `attach` and `ingestLine` ultimately route through the same `_handleLine`.
+`StationService.ingestLine(...)` remains public unchanged — it is the synchronous direct-injection seam used by ~30 service tests. Both `attach` and `ingestLine` ultimately route through the same `_handleLine`.
 
 ### Alternatives considered
 
@@ -2189,6 +2189,9 @@ dead isolate's port fails silently.
 - Each request expires at the same 10 s deadline, so a main isolate that wakes late drops it instead of
   sending a duplicate.
 - Beacons and bulletins are recorded as sent only when accepted.
+- `TxService` logs what it sends, tagged with the real transport. The background isolate reports only
+  packets sent over its fallback socket; the old `beacon_sent` / `bulletin_sent` relay logged a second,
+  phantom APRS-IS copy of every background packet.
 - `TxService.sendViaTncOnly` is removed; it had no other callers.
 
 ### Consequences
