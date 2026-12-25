@@ -1181,7 +1181,19 @@ class AprsParser {
 
   // Message format: :ADDRESSEE :message text{id}
   // Addressee is exactly 9 chars (space-padded), followed by ':', then message.
-  // Optional message ID is the last '{NNN}' suffix.
+  // Optional message ID is a trailing '{NNN', or '{MM}AA' from stations using
+  // the reply-ack extension: MM is this message's ID, and AA (may be empty)
+  // acknowledges a message of ours.
+  static final _messageIdSuffix = RegExp(
+    r'\{([A-Za-z0-9]{1,5})(?:\}([A-Za-z0-9]{0,5}))?\s*$',
+  );
+
+  /// The ID in an 'ackMM' / 'rejMM' body, without any reply-ack '}AA' part.
+  static String? _ackedId(String body) {
+    final id = body.substring(3).split('}').first.trim();
+    return id.isEmpty ? null : id;
+  }
+
   AprsPacket _parseMessage({
     required String info,
     required String rawLine,
@@ -1227,19 +1239,21 @@ class AprsParser {
       );
     }
 
-    // Extract optional message ID: '{NNN' suffix (no closing brace per spec).
+    // A '{' that doesn't introduce a valid ID is part of the text.
     String? messageId;
-    final idIdx = messageText.lastIndexOf('{');
-    if (idIdx >= 0) {
-      messageId = messageText.substring(idIdx + 1);
-      messageText = messageText.substring(0, idIdx);
+    String? replyAck;
+    final idMatch = _messageIdSuffix.firstMatch(messageText);
+    if (idMatch != null) {
+      messageId = idMatch.group(1);
+      final ack = idMatch.group(2);
+      replyAck = ack == null || ack.isEmpty ? null : ack;
+      messageText = messageText.substring(0, idMatch.start);
     }
 
     // Detect ACK/REJ: per APRS spec §14, these are always lowercase 'ack'/'rej'.
     // Case-sensitive match only — 'ACK' or 'REJ' in user text must not be
     // misidentified as protocol control packets.
     if (messageId == null && messageText.startsWith('ack')) {
-      final ackId = messageText.length > 3 ? messageText.substring(3) : '';
       return MessagePacket(
         rawLine: rawLine,
         source: source,
@@ -1249,12 +1263,11 @@ class AprsParser {
         transportSource: transportSource,
         addressee: addressee,
         message: messageText,
-        messageId: ackId.isEmpty ? null : ackId,
+        messageId: _ackedId(messageText),
         isAck: true,
       );
     }
     if (messageId == null && messageText.startsWith('rej')) {
-      final rejId = messageText.length > 3 ? messageText.substring(3) : '';
       return MessagePacket(
         rawLine: rawLine,
         source: source,
@@ -1264,7 +1277,7 @@ class AprsParser {
         transportSource: transportSource,
         addressee: addressee,
         message: messageText,
-        messageId: rejId.isEmpty ? null : rejId,
+        messageId: _ackedId(messageText),
         isRej: true,
       );
     }
@@ -1278,7 +1291,8 @@ class AprsParser {
       transportSource: transportSource,
       addressee: addressee,
       message: messageText,
-      messageId: messageId?.isEmpty == true ? null : messageId,
+      messageId: messageId,
+      replyAck: replyAck,
     );
   }
 

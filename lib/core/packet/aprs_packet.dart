@@ -191,6 +191,10 @@ class MessagePacket extends AprsPacket {
   /// Optional message ID (the `{NNN}` suffix), null if absent.
   final String? messageId;
 
+  /// ID of a message of ours that this message also acknowledges (the `AA` in
+  /// a `{MM}AA` suffix), null if absent.
+  final String? replyAck;
+
   /// True when this packet is an ACK (message text starts with `ack`).
   ///
   /// When true, [messageId] contains the wire ID being acknowledged, and
@@ -212,6 +216,7 @@ class MessagePacket extends AprsPacket {
     required this.addressee,
     required this.message,
     this.messageId,
+    this.replyAck,
     this.isAck = false,
     this.isRej = false,
   });

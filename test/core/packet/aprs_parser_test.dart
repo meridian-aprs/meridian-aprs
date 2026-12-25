@@ -2037,4 +2037,38 @@ void main() {
       },
     );
   });
+
+  group('message IDs and reply-acks (#139)', () {
+    MessagePacket msg(String body) =>
+        expectPacketType<MessagePacket>('W1AW>APRS,TCPIP*::N0CALL   :$body');
+
+    test('splits text, ID and reply-ack', () {
+      for (final (body, text, id, replyAck) in [
+        ('hello{AB', 'hello', 'AB', null),
+        ('hello{AB}', 'hello', 'AB', null),
+        ('hello{AB}CD', 'hello', 'AB', 'CD'),
+        ('a {b} c{001', 'a {b} c', '001', null),
+        ('hi {there', 'hi ', 'there', null),
+        ('hi {there you', 'hi {there you', null, null),
+        ('hi{123456', 'hi{123456', null, null),
+        ('hi{', 'hi{', null, null),
+      ]) {
+        final p = msg(body);
+        expect(
+          (p.message, p.messageId, p.replyAck, p.isAck),
+          (text, id, replyAck, false),
+          reason: body,
+        );
+      }
+    });
+
+    test('ACK and REJ IDs drop the reply-ack part', () {
+      for (final body in ['ackAB', 'ackAB}', 'ackAB}CD']) {
+        expect(msg(body).isAck, isTrue);
+        expect(msg(body).messageId, 'AB', reason: body);
+      }
+      expect(msg('rejAB}').isRej, isTrue);
+      expect(msg('rejAB}').messageId, 'AB');
+    });
+  });
 }
