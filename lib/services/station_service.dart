@@ -18,9 +18,10 @@ import '../database/tables/packets.dart' show PacketTypeTag;
 /// Service that ingests APRS text lines, decodes them with [AprsParser], and
 /// persists stations + packets to the drift database (ADR-062).
 ///
-/// Reads are served from in-memory caches kept in sync with the database via
-/// drift `watch()` subscriptions plus immediate write-through updates from
-/// main-isolate ingests. The synchronous [currentStations] and [recentPackets]
+/// Reads are served from in-memory caches, loaded from the database once and
+/// updated along with every write after that. This service is the only writer of
+/// the `packets` and `stations` tables, so it does not watch them: re-reading
+/// both on each packet cost O(history) work per packet (#140). The synchronous [currentStations] and [recentPackets]
 /// getters are preserved for the existing UI layer.
 ///
 /// Settings (retention windows, display toggles, weather overlay) continue to
@@ -57,20 +58,12 @@ class StationService extends ChangeNotifier {
     required StationDao stationDao,
     required PacketDao packetDao,
     Clock clock = DateTime.now,
+    AprsParser? parser,
   }) : _stationDao = stationDao,
        _packetDao = packetDao,
-       _clock = clock {
-    // asyncMap serialises handling: _onStationsRowsChanged awaits a position-
-    // history read, so a plain listen() would let two close-spaced emissions
-    // overlap and a slow earlier handler could clobber _stationCache with stale
-    // data. asyncMap waits for each handler before delivering the next event.
-    _stationsSub = _stationDao
-        .watchAllStations()
-        .asyncMap(_onStationsRowsChanged)
-        .listen((_) {});
-    _packetsSub = _packetDao
-        .watchRecent(limit: _kMaxInMemoryPackets)
-        .listen(_onPacketsRowsChanged);
+       _clock = clock,
+       _parser = parser ?? AprsParser() {
+    unawaited(_serialised(_loadHistory).catchError((_) {})); // Logged there.
     // Prune timer is started in [attach] — unit and widget tests that build
     // the service without wiring a registry don't need a 60 s timer hanging
     // around the framework's pending-timer check.
@@ -79,7 +72,7 @@ class StationService extends ChangeNotifier {
   final StationDao _stationDao;
   final PacketDao _packetDao;
   final Clock _clock;
-  final _parser = AprsParser();
+  final AprsParser _parser;
 
   // Snapshot caches served by sync getters.
   Map<String, Station> _stationCache = {};
@@ -91,13 +84,11 @@ class StationService extends ChangeNotifier {
   final _packetController = StreamController<AprsPacket>.broadcast();
   final _stationController = StreamController<Map<String, Station>>.broadcast();
 
-  // Active drift watch subscriptions.
-  StreamSubscription<void>? _stationsSub;
-  StreamSubscription<List<PacketRow>>? _packetsSub;
+  bool _stopped = false;
 
-  // Single in-flight ingest serialises the "read prev → merge → write" chain
-  // so two close-spaced position packets for the same callsign cannot race on
-  // their merged position-history.
+  // Everything that touches the database and the caches runs one at a time, in
+  // order: the initial load, then ingests, prunes and clears. Keeps the caches
+  // equal to the tables and merged position-history free of races.
   Future<void> _ingestChain = Future.value();
 
   // Periodic retention prune; falls back to a no-op while `_prefs` is null.
@@ -138,17 +129,14 @@ class StationService extends ChangeNotifier {
   /// No-op. Line ingestion is wired in main.dart via [ConnectionRegistry].
   Future<void> start() async {}
 
-  /// Cancels watch subscriptions, prune timer, registry subscription, and
+  /// Cancels the prune timer, registry subscription, and
   /// closes the broadcast controllers. Idempotent.
   Future<void> stop() async {
+    _stopped = true;
     _pruneTimer?.cancel();
     _pruneTimer = null;
     await _registrySub?.cancel();
     _registrySub = null;
-    await _stationsSub?.cancel();
-    _stationsSub = null;
-    await _packetsSub?.cancel();
-    _packetsSub = null;
     if (!_stationController.isClosed) await _stationController.close();
     if (!_packetController.isClosed) await _packetController.close();
   }
@@ -182,8 +170,8 @@ class StationService extends ChangeNotifier {
   Stream<AprsPacket> get packetStream => _packetController.stream;
 
   /// Station map snapshots. Fires whenever a position-like packet updates a
-  /// station, or whenever the drift watch stream reports a change (e.g.
-  /// background-isolate write).
+  /// station, once the stored history has loaded, and when stations are pruned
+  /// or cleared.
   Stream<Map<String, Station>> get stationUpdates => _stationController.stream;
 
   /// Current station map (unmodifiable snapshot of the cache).
@@ -276,7 +264,7 @@ class StationService extends ChangeNotifier {
     _packetHistoryDays = days;
     await _prefs?.setInt(_keyPacketDays, days);
     if (days != forever) {
-      await _packetDao.pruneOlderThan(_clock().subtract(Duration(days: days)));
+      await _serialised(_prunePackets);
     }
     notifyListeners();
   }
@@ -288,35 +276,33 @@ class StationService extends ChangeNotifier {
     _stationHistoryDays = days;
     await _prefs?.setInt(_keyStationDays, days);
     if (days != forever) {
-      await _stationDao.pruneOlderThan(_clock().subtract(Duration(days: days)));
+      await _serialised(_pruneStations);
     }
     notifyListeners();
   }
 
   /// Delete the entire packet log (drift) and the in-memory cache.
-  Future<void> clearPacketLog() async {
+  Future<void> clearPacketLog() => _serialised(() async {
     await _packetDao.clearAll();
     _packetCache = const [];
-    notifyListeners();
-  }
+    _notify();
+  });
 
   /// Delete every station and its position history (drift) and clear the
   /// in-memory cache.
-  Future<void> clearStationHistory() async {
+  Future<void> clearStationHistory() => _serialised(() async {
     await _stationDao.clearAll();
-    _stationCache = const {};
-    _stationController.add(const {});
-    notifyListeners();
-  }
+    _setStations(const {});
+  });
 
   // ---------------------------------------------------------------------------
-  // Settings load (no structured data — that comes from drift watch streams)
+  // Settings load (no structured data — see [_loadHistory])
   // ---------------------------------------------------------------------------
 
   /// Restore retention windows and display toggles from [prefs]. Call once at
   /// startup, before [attach]. Replaces the v0.18 `loadPersistedHistory` JSON
-  /// restore — structured data now lives in drift and hydrates via the
-  /// watch streams subscribed in the constructor.
+  /// restore — structured data now lives in drift and is loaded by the
+  /// constructor.
   Future<void> loadPersistedSettings(SharedPreferences prefs) async {
     _prefs = prefs;
 
@@ -385,16 +371,29 @@ class StationService extends ChangeNotifier {
     String raw, {
     PacketSource source = PacketSource.aprsIs,
     bool isOutgoing = false,
-  }) {
-    // Serialise on the per-service ingest chain so position-history merges
-    // observe a stable "previous station" snapshot.
-    final task = _ingestChain.then(
-      (_) => _processLine(raw, source: source, isOutgoing: isOutgoing),
-    );
+  }) => _serialised(
+    () => _processLine(raw, source: source, isOutgoing: isOutgoing),
+  );
+
+  /// Runs [action] after everything queued before it. A failure reaches the
+  /// caller but does not hold up what follows.
+  Future<void> _serialised(Future<void> Function() action) {
+    final task = _ingestChain.then((_) => action());
     _ingestChain = task.catchError((Object e, StackTrace st) {
-      debugPrint('StationService ingest error: $e\n$st');
+      if (!_stopped) debugPrint('StationService error: $e\n$st');
     });
     return task;
+  }
+
+  void _notify() {
+    if (!_stopped) notifyListeners();
+  }
+
+  void _setStations(Map<String, Station> stations) {
+    _stationCache = stations;
+    if (_stopped) return;
+    _stationController.add(Map.unmodifiable(stations));
+    notifyListeners();
   }
 
   Future<void> _processLine(
@@ -402,7 +401,7 @@ class StationService extends ChangeNotifier {
     required PacketSource source,
     required bool isOutgoing,
   }) async {
-    if (raw.isEmpty || raw.startsWith('#')) return;
+    if (_stopped || raw.isEmpty || raw.startsWith('#')) return;
 
     final packet = _parser.parse(
       raw,
@@ -427,13 +426,11 @@ class StationService extends ChangeNotifier {
       ),
     );
 
-    // Eagerly update the packet cache so sync getters reflect the new packet
-    // before the watch stream re-emits.
     _packetCache = [packet, ..._packetCache];
     if (_packetCache.length > _kMaxInMemoryPackets) {
       _packetCache = _packetCache.sublist(0, _kMaxInMemoryPackets);
     }
-    notifyListeners();
+    _notify();
 
     // Position-like packets update the station map.
     if (packet is PositionPacket) {
@@ -462,11 +459,7 @@ class StationService extends ChangeNotifier {
   }
 
   Future<void> _upsertStation(Station incoming) async {
-    final prevRow = await _stationDao.getStation(incoming.callsign);
-    final prev = prevRow == null
-        ? null
-        : _stationCache[incoming.callsign] ?? _rowToStation(prevRow, const []);
-
+    final prev = _stationCache[incoming.callsign];
     final merged = _merge(prev: prev, incoming: incoming);
 
     PositionHistoryCompanion? prevPos;
@@ -485,18 +478,13 @@ class StationService extends ChangeNotifier {
       capHistoryAt: _kMaxPositionHistory,
     );
 
-    _stationCache = Map<String, Station>.from(_stationCache)
-      ..[merged.callsign] = merged;
-    _stationController.add(Map.unmodifiable(_stationCache));
-    notifyListeners();
+    _setStations({..._stationCache, merged.callsign: merged});
   }
 
   Future<void> _deleteStation(String callsign) async {
     final removed = await _stationDao.deleteByCallsign(callsign);
     if (removed == 0) return;
-    _stationCache = Map<String, Station>.from(_stationCache)..remove(callsign);
-    _stationController.add(Map.unmodifiable(_stationCache));
-    notifyListeners();
+    _setStations({..._stationCache}..remove(callsign));
   }
 
   Station _merge({required Station? prev, required Station incoming}) {
@@ -530,14 +518,14 @@ class StationService extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Watch stream → cache reconciliation (covers cross-isolate writes)
+  // Initial load
   // ---------------------------------------------------------------------------
 
-  Future<void> _onStationsRowsChanged(List<StationRow> rows) async {
-    final byCallsign = {for (final r in rows) r.callsign: r};
-    final allHistory = await _stationDao.getAllPositionHistory();
+  Future<void> _loadHistory() async {
+    final packetRows = await _packetDao.getRecent(limit: _kMaxInMemoryPackets);
+    final stationRows = await _stationDao.getAllStations();
     final historyByCallsign = <String, List<TimestampedPosition>>{};
-    for (final h in allHistory) {
+    for (final h in await _stationDao.getAllPositionHistory()) {
       historyByCallsign
           .putIfAbsent(h.callsign, () => <TimestampedPosition>[])
           .add(
@@ -547,22 +535,13 @@ class StationService extends ChangeNotifier {
             ),
           );
     }
+    if (_stopped) return;
 
-    final next = <String, Station>{};
-    for (final entry in byCallsign.entries) {
-      next[entry.key] = _rowToStation(
-        entry.value,
-        historyByCallsign[entry.key] ?? const [],
-      );
-    }
-    _stationCache = next;
-    _stationController.add(Map.unmodifiable(_stationCache));
-    notifyListeners();
-  }
-
-  void _onPacketsRowsChanged(List<PacketRow> rows) {
-    _packetCache = rows.map(_rowToPacket).toList();
-    notifyListeners();
+    _packetCache = packetRows.map(_rowToPacket).toList();
+    _setStations({
+      for (final r in stationRows)
+        r.callsign: _rowToStation(r, historyByCallsign[r.callsign] ?? const []),
+    });
   }
 
   AprsPacket _rowToPacket(PacketRow row) {
@@ -632,18 +611,34 @@ class StationService extends ChangeNotifier {
   // Periodic retention prune
   // ---------------------------------------------------------------------------
 
-  Future<void> _runPrune() async {
-    if (_packetHistoryDays != forever) {
-      await _packetDao.pruneOlderThan(
-        _clock().subtract(Duration(days: _packetHistoryDays)),
-      );
-    }
-    if (_stationHistoryDays != forever) {
-      await _stationDao.pruneOlderThan(
-        _clock().subtract(Duration(days: _stationHistoryDays)),
-      );
-    }
+  Future<void> _runPrune() => _serialised(() async {
+    await _prunePackets();
+    await _pruneStations();
+  });
+
+  Future<void> _prunePackets() async {
+    if (_stopped || _packetHistoryDays == forever) return;
+    final cutoff = _clock().subtract(Duration(days: _packetHistoryDays));
+    if (await _packetDao.pruneOlderThan(cutoff) == 0) return;
+    _packetCache = _packetCache
+        .where((p) => _keeps(cutoff, p.receivedAt))
+        .toList();
+    _notify();
   }
+
+  Future<void> _pruneStations() async {
+    if (_stopped || _stationHistoryDays == forever) return;
+    final cutoff = _clock().subtract(Duration(days: _stationHistoryDays));
+    if (await _stationDao.pruneOlderThan(cutoff) == 0) return;
+    _setStations({
+      for (final e in _stationCache.entries)
+        if (_keeps(cutoff, e.value.lastHeard)) e.key: e.value,
+    });
+  }
+
+  /// Same comparison as the DAOs' prune, which stores whole milliseconds.
+  static bool _keeps(DateTime cutoff, DateTime at) =>
+      at.millisecondsSinceEpoch >= cutoff.millisecondsSinceEpoch;
 
   // ---------------------------------------------------------------------------
   // Station factories — unchanged from v0.18

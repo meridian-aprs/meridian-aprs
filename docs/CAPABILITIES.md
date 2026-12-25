@@ -147,7 +147,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 
 - Real-time station list driven by `StationService` packetStream
 - **SQLite-backed persistence** via drift (ADR-067): stations, position history, and the packet log survive app restarts; the map repopulates on cold start before any new packets arrive
-- Snapshot getters (`currentStations`, `recentPackets`) are kept in sync with the database via `watch()` streams; packet snapshot capped at 5000 in memory, the underlying table bounded by retention
+- Snapshot getters (`currentStations`, `recentPackets`) are loaded from the database once, then updated with each write; packet snapshot capped at 5000 in memory, the underlying table bounded by retention
 - Full-screen station list screen
 - Station detail sheet with summary (callsign, symbol, comment, last heard, capabilities)
 - Per-station track history (capped at 500 timestamped positions, time-filter-bounded; `ON DELETE CASCADE` cleans history when a station is pruned)
