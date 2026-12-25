@@ -109,8 +109,12 @@ enum BackgroundServiceState {
 /// when beaconing deactivates.
 ///
 /// **BLE reconnect:**
-/// BLE connections self-manage reconnect via [ReconnectableMixin]. BSM tracks
-/// only APRS-IS and Serial connections for background reconnect.
+/// BLE connections self-manage reconnect via [ReconnectableMixin].
+///
+/// **APRS-IS reconnect:**
+/// [AprsIsConnection] retries by itself and reads `reconnecting` meanwhile,
+/// which keeps the service up. BSM only tells it when the app is backgrounded,
+/// where it retries more slowly (ADR-076).
 ///
 /// **Background TX via IPC:**
 /// The background isolate owns beacon/bulletin timing but no connections. It
@@ -397,6 +401,13 @@ class BackgroundServiceManager extends ChangeNotifier
       return;
     }
     _detached = false;
+    // Before the isRunning check: the service may have died in between.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.resumed) {
+      for (final conn in _registry.all.whereType<AprsIsConnection>()) {
+        conn.setBackgrounded(state == AppLifecycleState.paused);
+      }
+    }
     if (kIsWeb || !Platform.isAndroid || !isRunning) return;
     switch (state) {
       case AppLifecycleState.paused:
@@ -463,7 +474,9 @@ class BackgroundServiceManager extends ChangeNotifier
               '$id',
             );
             conn.connect(); // ignore: unawaited_futures
-          } else if (conn is AprsIsConnection && _aprsIsLooksStale(conn, now)) {
+          } else if (conn is AprsIsConnection &&
+              conn.isConnected &&
+              _aprsIsLooksStale(conn, now)) {
             debugPrint(
               'BackgroundServiceManager: resume — recycling stale APRS-IS '
               '($id) lastLineAt=${conn.lastLineAt}',

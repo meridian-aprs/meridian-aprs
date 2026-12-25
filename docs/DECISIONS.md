@@ -2207,3 +2207,38 @@ dead isolate's port fails silently.
 - If the main isolate dies between accepting a request and reporting the result, that packet is not
   recorded and not retried over the fallback; a bulletin is retried on a later tick.
 - The cross-isolate duplicate-send race between the two bulletin schedulers (#124) is not addressed here.
+
+---
+
+## ADR-076: `AprsIsConnection` owns its own reconnect
+
+**Date:** 2026-12-24
+**Status:** Accepted
+**Milestone:** v0.22 — Polish & A11y (#156)
+**Related:** ADR-061 (background reconnect, amended here), ADR-075 (background TX)
+
+### Context
+
+`BackgroundServiceManager` was the only thing that reconnected APRS-IS, and only on Android, in the
+background or on resume. A network drop with the app on screen left it disconnected. The foreground
+service stopped too, because a foreground `disconnected` status is read as the user's choice.
+
+### Decision
+
+- `AprsIsConnection` retries whenever the user wants the connection (`autoConnect`) and it is down:
+  after 2, 4, 8, 16, then every 30 s, until it connects or the user disconnects.
+- Meanwhile its status is `reconnecting`, so `disconnected` keeps meaning "the user turned it off".
+- Failed launch-time connects are retried. A failed first connect by the user is reported instead.
+- Only a session of at least 30 s resets the backoff, so a server that accepts and then drops us is not
+  hammered.
+- While the Android app is in the background, every wait is 30 s, as ADR-061 set. Returning to the app
+  retries at once.
+- `ReconnectableMixin` is not used: it retries only after a first success and then hands over to a
+  "waiting for device" phase, which suits a TNC but not a server.
+- `AprsIsTransport` ignores a connect that a later connect, disconnect or reset has overtaken, and each
+  attempt times out after 15 s.
+
+### Consequences
+
+- Reconnect now also works on iOS and desktop.
+- A link that dies without the OS reporting it is still noticed only by the 120 s read watchdog.

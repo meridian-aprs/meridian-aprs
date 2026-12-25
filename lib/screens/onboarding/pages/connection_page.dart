@@ -72,6 +72,8 @@ class _ConnectionPageState extends State<ConnectionPage> {
         aprsIsConn,
         const Duration(seconds: 2),
       );
+      // Don't keep retrying a login the server has just turned away.
+      if (!stabilized) await aprsIsConn.disconnect();
 
       if (!mounted) return;
       if (stabilized) {
@@ -98,7 +100,8 @@ class _ConnectionPageState extends State<ConnectionPage> {
   }
 
   /// Waits up to [window] for [conn]'s status to remain [ConnectionStatus.connected].
-  /// Returns false if it drops to disconnected (server-side login rejection).
+  /// Returns false on any drop (server-side login rejection), even if the
+  /// connection is already retrying.
   Future<bool> _waitForStableStatus(
     MeridianConnection conn,
     Duration window,
@@ -107,7 +110,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
     final completer = Completer<bool>();
     late StreamSubscription<ConnectionStatus> sub;
     sub = conn.connectionState.listen((status) {
-      if (status == ConnectionStatus.disconnected && !completer.isCompleted) {
+      if (status != ConnectionStatus.connected && !completer.isCompleted) {
         completer.complete(false);
       }
     });

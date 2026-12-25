@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../transport/aprs_is_transport.dart';
+import '../util/clock.dart';
 import 'aprs_is_filter_builder.dart';
 import 'aprs_is_filter_config.dart';
 import 'connection_credentials.dart';
@@ -19,16 +20,25 @@ import 'meridian_connection.dart';
 /// When [ConnectionCredentials.isLicensed] is false, the APRS-IS login line
 /// is substituted with `N0CALL` / passcode `-1` on every [connect] call — see
 /// ADR-045.
+///
+/// While the user wants the connection ([autoConnect]), any drop or failed
+/// attempt is retried with backoff until it succeeds or [disconnect] is called,
+/// and [status] reads [ConnectionStatus.reconnecting] throughout — ADR-076.
 class AprsIsConnection extends MeridianConnection {
-  AprsIsConnection(this._transport, {ConnectionCredentials? credentials})
-    : _credentials = credentials {
+  AprsIsConnection(
+    this._transport, {
+    ConnectionCredentials? credentials,
+    Clock clock = DateTime.now,
+  }) : _credentials = credentials,
+       _clock = clock {
     // Mirror every transport state change into a ChangeNotifier notification so
     // that ConnectionRegistry (and all UI widgets watching it) rebuild whenever
     // the socket connects, disconnects, or drops unexpectedly.
-    _stateSub = _transport.connectionState.listen((_) => notifyListeners());
+    _stateSub = _transport.connectionState.listen(_onTransportState);
   }
 
   final AprsIsTransport _transport;
+  final Clock _clock;
   ConnectionCredentials? _credentials;
   StreamSubscription<ConnectionStatus>? _stateSub;
 
@@ -114,10 +124,11 @@ class AprsIsConnection extends MeridianConnection {
   // ---------------------------------------------------------------------------
 
   @override
-  ConnectionStatus get status => _transport.currentStatus;
+  ConnectionStatus get status => _present(_transport.currentStatus);
 
   @override
-  Stream<ConnectionStatus> get connectionState => _transport.connectionState;
+  Stream<ConnectionStatus> get connectionState =>
+      _transport.connectionState.map(_present);
 
   @override
   bool get isConnected =>
@@ -160,8 +171,8 @@ class AprsIsConnection extends MeridianConnection {
 
   @override
   Future<void> connect() async {
-    _applyCredentialsToTransport();
-    await _transport.connect();
+    _suspended = false;
+    if (!await _open()) return;
     _autoConnect = true;
     SharedPreferences.getInstance().then(
       (p) => p.setBool(_kAutoConnectKey, true),
@@ -175,13 +186,124 @@ class AprsIsConnection extends MeridianConnection {
     notifyListeners();
   }
 
+  // ---------------------------------------------------------------------------
+  // Automatic reconnect (ADR-076)
+  // ---------------------------------------------------------------------------
+
+  static const _kFirstRetryDelay = Duration(seconds: 2);
+  static const _kMaxRetryDelay = Duration(seconds: 30);
+
+  /// A session shorter than this doesn't reset the backoff, so a server that
+  /// accepts and then drops us is not hammered every two seconds.
+  static const _kStableAfter = Duration(seconds: 30);
+
+  /// True from an unwanted drop until the connection is back or given up.
+  bool _recovering = false;
+  bool _backgrounded = false;
+  bool _suspended = false;
+  bool _disposed = false;
+  int _retryAttempt = 0;
+  Timer? _retryTimer;
+  DateTime? _connectedAt;
+
+  /// Identifies the latest attempt; an older one finishing late is ignored.
+  int _openId = 0;
+  bool _opening = false;
+
+  ConnectionStatus _present(ConnectionStatus s) =>
+      _recovering && s != ConnectionStatus.connected
+      ? ConnectionStatus.reconnecting
+      : s;
+
+  /// Makes one connection attempt. Returns false if [disconnect] or a newer
+  /// attempt overtook it. Schedules a retry before rethrowing a failure.
+  Future<bool> _open() async {
+    final id = ++_openId;
+    _opening = true;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _applyCredentialsToTransport();
+    try {
+      await _transport.connect();
+    } catch (_) {
+      if (id != _openId) return false;
+      _opening = false;
+      _scheduleRetry();
+      rethrow;
+    }
+    if (id != _openId) return false;
+    _opening = false;
+    return true;
+  }
+
+  void _onTransportState(ConnectionStatus s) {
+    if (s == ConnectionStatus.connected) {
+      _recovering = false;
+      _connectedAt = _clock();
+    } else if (s == ConnectionStatus.disconnected &&
+        _transport.currentStatus == ConnectionStatus.disconnected) {
+      _scheduleRetry();
+    }
+    notifyListeners();
+  }
+
+  void _scheduleRetry() {
+    _recovering = _autoConnect && !_suspended && !_disposed;
+    if (!_recovering || _opening || _retryTimer != null) return;
+
+    final since = _connectedAt;
+    _connectedAt = null;
+    if (since != null && _clock().difference(since) >= _kStableAfter) {
+      _retryAttempt = 0;
+    }
+    var delay = _kFirstRetryDelay * (1 << _retryAttempt.clamp(0, 4));
+    if (_backgrounded || delay > _kMaxRetryDelay) delay = _kMaxRetryDelay;
+    _retryAttempt++;
+    debugPrint('AprsIsConnection: retrying in ${delay.inSeconds}s');
+    _retryTimer = Timer(delay, _retry);
+  }
+
+  Future<void> _retry() async {
+    _retryTimer = null;
+    try {
+      await _open();
+    } catch (e) {
+      debugPrint('AprsIsConnection: reconnect failed: $e');
+    }
+  }
+
+  void _stopRetrying() {
+    _openId++;
+    _opening = false;
+    _recovering = false;
+    _retryAttempt = 0;
+    _connectedAt = null;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+  }
+
+  /// Slows retries to one per [_kMaxRetryDelay] while the app is in the
+  /// background, where frequent attempts draw OS throttling. Returning to the
+  /// foreground retries at once.
+  void setBackgrounded(bool backgrounded) {
+    if (_backgrounded == backgrounded) return;
+    _backgrounded = backgrounded;
+    if (!backgrounded && _retryTimer != null) {
+      _retryTimer!.cancel();
+      _retryAttempt = 0;
+      _retry(); // ignore: unawaited_futures
+    }
+  }
+
   @override
   Future<void> disconnect() async {
-    await _transport.disconnect();
+    // Before the socket closes, so the drop isn't taken for an unwanted one.
     _autoConnect = false;
+    _stopRetrying();
     SharedPreferences.getInstance().then(
       (p) => p.setBool(_kAutoConnectKey, false),
     );
+    await _transport.disconnect();
     notifyListeners();
   }
 
@@ -190,9 +312,15 @@ class AprsIsConnection extends MeridianConnection {
   /// is wedged but the user has not asked to disconnect.
   @override
   Future<void> recycle() async {
-    _applyCredentialsToTransport();
+    final id = _openId;
     await _transport.forceReset();
-    await _transport.connect();
+    if (id != _openId) return; // Disconnected or reconnected meanwhile.
+    try {
+      if (!await _open()) return;
+    } catch (e) {
+      if (!_recovering) rethrow;
+      debugPrint('AprsIsConnection: recycle failed, will retry: $e');
+    }
     notifyListeners();
   }
 
@@ -200,13 +328,18 @@ class AprsIsConnection extends MeridianConnection {
   ///
   /// The process outlives the isolate when the Android foreground service is
   /// running, and would otherwise keep an unread, logged-in socket open. Leaves
-  /// auto-connect alone. The socket is destroyed synchronously.
+  /// auto-connect alone, but stops retrying until the next [connect]. The
+  /// socket is destroyed synchronously.
   void closeForShutdown() {
+    _suspended = true;
+    _stopRetrying();
     _transport.forceReset(); // ignore: unawaited_futures
   }
 
   @override
   Future<void> dispose() async {
+    _disposed = true;
+    _stopRetrying();
     await _stateSub?.cancel();
     await _transport.dispose();
     super.dispose();

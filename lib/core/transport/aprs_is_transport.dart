@@ -64,6 +64,12 @@ class AprsIsTransport implements AprsTransport {
   String? get filterLine => _filterLine;
 
   Socket? _socket;
+
+  /// Bumped by every connect, disconnect and reset, so that one still waiting
+  /// on the network can tell it has been overtaken.
+  int _generation = 0;
+
+  static const _connectTimeout = Duration(seconds: 15);
   StreamSubscription? _socketSubscription;
 
   // Read-side idle watchdog. The server sends keepalive comment lines on its
@@ -102,6 +108,8 @@ class AprsIsTransport implements AprsTransport {
     if (!_stateController.isClosed) _stateController.add(s);
   }
 
+  /// Returns without connecting if a later [connect], [disconnect] or
+  /// [forceReset] overtakes this call.
   @override
   Future<void> connect() async {
     assert(
@@ -110,16 +118,29 @@ class AprsIsTransport implements AprsTransport {
       'Implement WebSocketTransport per ADR-004.',
     );
 
-    // Cancel any in-flight subscription from a previous connect() call.
-    await _socketSubscription?.cancel();
-    _socketSubscription = null;
+    final generation = ++_generation;
+    _cancelReadWatchdog();
     // Never leave an earlier socket open: the server would see two logins.
+    final oldSubscription = _socketSubscription;
+    _socketSubscription = null;
     _socket?.destroy();
     _socket = null;
+    await oldSubscription?.cancel();
+    if (generation != _generation) return;
 
     _emitState(ConnectionStatus.connecting);
     try {
-      _socket = await Socket.connect(_host, _port);
+      final socket = await Socket.connect(
+        _host,
+        _port,
+        timeout: _connectTimeout,
+      );
+      if (generation != _generation) {
+        socket.done.ignore();
+        socket.destroy();
+        return;
+      }
+      _socket = socket;
       // Socket also implements IOSink, whose .done future completes with the
       // same SocketException when the OS aborts the connection (e.g. Android
       // kills TCP sockets on screen lock). Our stream listener's onError
@@ -191,6 +212,7 @@ class AprsIsTransport implements AprsTransport {
             cancelOnError: true,
           );
     } catch (e) {
+      if (generation != _generation) return;
       _cancelReadWatchdog();
       _emitState(ConnectionStatus.disconnected);
       rethrow;
@@ -234,12 +256,15 @@ class AprsIsTransport implements AprsTransport {
       'AprsIsTransport: forceReset called by external watchdog — '
       'lastLineAt=$_lastLineAt',
     );
+    final generation = ++_generation;
     _cancelReadWatchdog();
     final s = _socket;
     _socket = null;
     s?.destroy();
-    await _socketSubscription?.cancel();
+    final subscription = _socketSubscription;
     _socketSubscription = null;
+    await subscription?.cancel();
+    if (generation != _generation) return;
     _emitState(ConnectionStatus.disconnected);
   }
 
@@ -265,13 +290,17 @@ class AprsIsTransport implements AprsTransport {
 
   @override
   Future<void> disconnect() async {
+    final generation = ++_generation;
     _cancelReadWatchdog();
     // Cancel the subscription before closing the socket so that onDone /
     // onError callbacks do not fire after we have already updated state here.
-    await _socketSubscription?.cancel();
-    _socketSubscription = null;
-    await _socket?.close();
+    final socket = _socket;
     _socket = null;
+    final subscription = _socketSubscription;
+    _socketSubscription = null;
+    await subscription?.cancel();
+    await socket?.close();
+    if (generation != _generation) return;
     _emitState(ConnectionStatus.disconnected);
   }
 
