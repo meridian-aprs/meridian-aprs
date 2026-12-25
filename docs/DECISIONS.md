@@ -1286,6 +1286,15 @@ Separating built-in from custom groups lets the operator mute the broadcast-nois
 - `NotificationService` takes optional `bulletinService` + `groupSubscriptions` constructor args so existing tests can continue to construct it without the group/bulletin pipeline.
 - Widget tests for filter + distance covered; notification-dispatch tests are Android/iOS platform-gated and deferred to the manual verification pass on device.
 
+### Amendment — 2026-12-25 (#141)
+
+- The filter also asks for messages to the operator (`MYCALL` and `MYCALL-*`) and to each enabled message
+  group, so they arrive wherever the sender is. `MYCALL*` is avoided because it matches longer callsigns too.
+- A prefix group with a one-letter name is left out of the filter; its wildcard would match too much.
+- Until the map reports a viewport, the filter is centred on the saved map position and is rebuilt when the
+  callsign, groups or bulletin subscriptions change.
+- Longitudes are kept within ±180°. A view across the antimeridian is sent as two `a/` clauses.
+
 ### Out of scope (deferred)
 
 - GPS-mode operator-location push into `BulletinService`. A clean shape is for `BeaconingService` to emit `onLocationFixed(lat, lon)` and have `main.dart` fan out to `BulletinService`; filed as a v0.15 cleanup so we don't wire it hastily under the v0.17 deadline.

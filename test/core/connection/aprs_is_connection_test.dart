@@ -358,6 +358,27 @@ void main() {
     expect(transport.filterLine, startsWith('#filter a/'));
   });
 
+  test('before the first viewport, the default filter follows callsign and '
+      'groups (#141)', () async {
+    conn.setDefaultCenter(47.5, -122.5);
+    conn.setCredentials(
+      const ConnectionCredentials(
+        callsign: 'W1ABC',
+        ssid: 7,
+        passcode: '',
+        isLicensed: false,
+      ),
+    );
+    conn.onMessageGroupsChanged(['CQ*']);
+    expect(transport.filterLine, startsWith('#filter a/49.00/-124.00'));
+    expect(transport.filterLine, endsWith(' g/W1ABC/W1ABC-*/CQ*\r\n'));
+    expect(transport.sentLines, isEmpty, reason: 'not connected');
+
+    await conn.connect();
+    conn.onMessageGroupsChanged(['CLUB']);
+    expect(transport.sentLines.single, endsWith(' g/W1ABC/W1ABC-*/CLUB\r\n'));
+  });
+
   test('updateFilterLine routes to setFilterLine on the transport', () async {
     conn.updateFilterLine('#filter a/1/2/3/4\r\n');
     expect(transport.filterLine, '#filter a/1/2/3/4\r\n');

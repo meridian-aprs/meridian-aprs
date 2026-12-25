@@ -138,12 +138,11 @@ Future<void> main() async {
     loginLine: initialCredentials.isLicensed
         ? initialCredentials.aprsIsLoginLine
         : 'user N0CALL pass -1 vers meridian-aprs\r\n',
-    filterLine: AprsIsConnection.defaultFilterLine(mapLat, mapLon),
   );
   final aprsIsConn = AprsIsConnection(
     aprsIsTransport,
     credentials: initialCredentials,
-  );
+  )..setDefaultCenter(mapLat, mapLon);
 
   // Platform-conditional TNC connections.
   BleConnection? bleConn;
@@ -204,6 +203,13 @@ Future<void> main() async {
 
   final groupSubscriptions = GroupSubscriptionService(prefs: prefs);
   await groupSubscriptions.load();
+
+  // Ask APRS-IS for messages to the enabled groups from any distance (#141).
+  void pushMessageGroups() => aprsIsConn.onMessageGroupsChanged([
+    for (final g in groupSubscriptions.enabledSubscriptions) g.filterPattern,
+  ]);
+  pushMessageGroups();
+  groupSubscriptions.addListener(pushMessageGroups);
 
   final bulletinSubscriptions = BulletinSubscriptionService(prefs: prefs);
   await bulletinSubscriptions.load();

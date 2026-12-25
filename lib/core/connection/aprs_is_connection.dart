@@ -78,6 +78,12 @@ class AprsIsConnection extends MeridianConnection {
   /// [BulletinSubscriptionService] (v0.17 PR 5, ADR-058).
   List<String> _namedBulletinGroups = const [];
 
+  /// Enabled message groups as `g/` patterns, see [onMessageGroupsChanged].
+  List<String> _messageGroups = const [];
+
+  /// Where the map will open; centres the filter until a viewport is known.
+  ({double lat, double lon})? _defaultCenter;
+
   /// Current filter config used by [updateFilter] and [defaultFilterLine].
   AprsIsFilterConfig get filterConfig => _filterConfig;
 
@@ -247,8 +253,10 @@ class AprsIsConnection extends MeridianConnection {
   /// When [ConnectionCredentials.isLicensed] is false, the login line is
   /// overridden with the N0CALL/-1 receive-only form — see ADR-045.
   void setCredentials(ConnectionCredentials credentials, {String? filterLine}) {
+    final callsignChanged = _credentials?.callsign != credentials.callsign;
     _credentials = credentials;
     _applyCredentialsToTransport(filterLine: filterLine);
+    if (callsignChanged && filterLine == null) _refreshFilter();
   }
 
   /// Update only the APRS-IS server-side filter line.
@@ -332,6 +340,8 @@ class AprsIsConnection extends MeridianConnection {
       box: box,
       config: cfg,
       namedBulletinGroups: _namedBulletinGroups,
+      callsign: _credentials?.callsign ?? '',
+      messageGroups: _messageGroups,
     );
     // Stash the line on the transport so a subsequent reconnect/recycle
     // re-applies the same viewport filter without waiting for the next pan
@@ -340,18 +350,49 @@ class AprsIsConnection extends MeridianConnection {
     _transport.sendLine(line);
   }
 
+  /// Centre the filter here until the first viewport is known.
+  void setDefaultCenter(double lat, double lon) {
+    _defaultCenter = (lat: lat, lon: lon);
+    _refreshFilter();
+  }
+
+  /// Rebuild the filter after something other than the viewport changed, for
+  /// the next connect and, if connected, right away.
+  void _refreshFilter() {
+    final box = _lastBox;
+    if (box != null) {
+      updateFilter(box);
+      return;
+    }
+    final center = _defaultCenter;
+    if (center == null) return;
+    final line = defaultFilterLine(
+      center.lat,
+      center.lon,
+      namedBulletinGroups: _namedBulletinGroups,
+      callsign: _credentials?.callsign ?? '',
+      messageGroups: _messageGroups,
+    );
+    _transport.setFilterLine(line);
+    if (isConnected) _transport.sendLine(line);
+  }
+
+  /// Replace the message groups whose traffic the filter asks for. [patterns]
+  /// are addressees, ending in `*` where the group matches by prefix.
+  void onMessageGroupsChanged(List<String> patterns) {
+    _messageGroups = List.unmodifiable(patterns);
+    _refreshFilter();
+  }
+
   /// Replace the named-bulletin-group list used in the filter and re-send
-  /// `#filter` with the same viewport so the server begins delivering
-  /// bulletins for the new subscription set immediately. If no viewport is
-  /// known yet (first connect with no map moves), stores the new set and
-  /// defers the filter update to the next [updateFilter] call.
+  /// `#filter` so the server begins delivering bulletins for the new
+  /// subscription set immediately.
   ///
   /// Called from `ConnectionRegistry.loadAllSettings` and from a listener on
   /// [BulletinSubscriptionService] (ADR-058).
   void onSubscriptionsChanged(List<String> namedBulletinGroups) {
     _namedBulletinGroups = List.unmodifiable(namedBulletinGroups);
-    final box = _lastBox;
-    if (box != null && isConnected) updateFilter(box);
+    _refreshFilter();
   }
 
   /// Build a default bounding-box filter string centred on [lat]/[lon] with a
@@ -364,12 +405,16 @@ class AprsIsConnection extends MeridianConnection {
     double lon, {
     AprsIsFilterConfig? config,
     List<String> namedBulletinGroups = const [],
+    String callsign = '',
+    List<String> messageGroups = const [],
   }) {
     return AprsIsFilterBuilder.buildDefaultFilterLine(
       lat: lat,
       lon: lon,
       config: config ?? AprsIsFilterConfig.defaultConfig,
       namedBulletinGroups: namedBulletinGroups,
+      callsign: callsign,
+      messageGroups: messageGroups,
     );
   }
 }

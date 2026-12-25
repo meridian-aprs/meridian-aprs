@@ -6,21 +6,24 @@
 ///
 /// Filter line shape:
 /// ```
-/// #filter a/N/W/S/E g/BLN0/BLN1/…/BLN9 g/BLN*WX g/BLN*EMCOMM
+/// #filter a/N/W/S/E g/BLN0/BLN1/…/BLN9 g/BLN*WX g/BLN*EMCOMM g/MYCALL/MYCALL-*/CQ*
 /// ```
 ///
 /// The `a/` area clause always comes first (bounding box from the map
-/// viewport). The `g/` group clauses always include the 10 general bulletin
+/// viewport); a view across the antimeridian gets two. The `g/` group clauses always include the 10 general bulletin
 /// addressees (`BLN0`–`BLN9`) so the operator's bulletin feed is populated
 /// regardless of viewport — client-side radius filtering in [BulletinService]
 /// narrows to the user's distance preference. Each subscribed named-bulletin
-/// group adds a wildcard clause `g/BLN*NAME` per ADR-058.
+/// group adds a wildcard clause `g/BLN*NAME` per ADR-058. The last clause asks
+/// for messages to the operator, under any SSID, and to their enabled groups,
+/// wherever the sender is (#141).
 ///
 /// See ADR-033 (area filter), ADR-058 (bulletin scope + group filter extension).
 library;
 
 import 'dart:math' show min, max;
 
+import '../callsign/callsign_utils.dart';
 import 'aprs_is_filter_config.dart';
 import 'lat_lng_box.dart';
 
@@ -52,8 +55,21 @@ abstract final class AprsIsFilterBuilder {
     required LatLngBox box,
     required AprsIsFilterConfig config,
     List<String> namedBulletinGroups = const [],
-  }) {
-    final area = _buildAreaClause(box, config);
+    String callsign = '',
+    List<String> messageGroups = const [],
+  }) => _compose(
+    _buildAreaClause(box, config),
+    namedBulletinGroups,
+    callsign,
+    messageGroups,
+  );
+
+  static String _compose(
+    String area,
+    List<String> namedBulletinGroups,
+    String callsign,
+    List<String> messageGroups,
+  ) {
     final general = 'g/${generalBulletinAddressees.join('/')}';
     final named = namedBulletinGroups
         .map((n) => n.toUpperCase())
@@ -62,9 +78,31 @@ abstract final class AprsIsFilterBuilder {
         .map((n) => 'g/BLN*$n')
         .join(' ');
 
-    final clauses = [area, general, if (named.isNotEmpty) named];
+    final base = stripSsid(callsign);
+    final addressees = {
+      // Not `BASE*`: that would also match longer callsigns.
+      if (_isRealCallsign(base)) ...[base, '$base-*'],
+      ...messageGroups.map((g) => g.toUpperCase()).where(_isValidGroupPattern),
+    };
+
+    final clauses = [
+      area,
+      general,
+      if (named.isNotEmpty) named,
+      if (addressees.isNotEmpty) 'g/${addressees.join('/')}',
+    ];
     return '#filter ${clauses.join(' ')}\r\n';
   }
+
+  static bool _isRealCallsign(String base) =>
+      RegExp(r'^[A-Z0-9]{3,9}$').hasMatch(base) &&
+      base != 'N0CALL' &&
+      base != 'NOCALL';
+
+  /// A group name, optionally ending in `*`. The wildcard needs at least two
+  /// characters before it, or one group could pull in most of the network.
+  static bool _isValidGroupPattern(String s) =>
+      RegExp(r'^([A-Z0-9]{1,9}|[A-Z0-9]{2,9}\*)$').hasMatch(s);
 
   /// Compose a no-viewport default filter line centred on [lat]/[lon]. Uses
   /// a 167 km floor on the half-extent so "Local" doesn't collapse the
@@ -77,26 +115,35 @@ abstract final class AprsIsFilterBuilder {
     required double lon,
     required AprsIsFilterConfig config,
     List<String> namedBulletinGroups = const [],
+    String callsign = '',
+    List<String> messageGroups = const [],
   }) {
     final km = config.minRadiusKm < 167.0 ? 167.0 : config.minRadiusKm;
     final half = km / kmPerDegree;
     final n = (lat + half).clamp(-90.0, 90.0);
     final s = (lat - half).clamp(-90.0, 90.0);
-    final w = lon - half;
-    final e = lon + half;
-    final area =
-        'a/${n.toStringAsFixed(2)}/${w.toStringAsFixed(2)}'
-        '/${s.toStringAsFixed(2)}/${e.toStringAsFixed(2)}';
-    final general = 'g/${generalBulletinAddressees.join('/')}';
-    final named = namedBulletinGroups
-        .map((n) => n.toUpperCase())
-        .where(_isValidNamedGroup)
-        .toSet()
-        .map((n) => 'g/BLN*$n')
-        .join(' ');
+    return _compose(
+      _areaClause(n, lon - half, s, lon + half),
+      namedBulletinGroups,
+      callsign,
+      messageGroups,
+    );
+  }
 
-    final clauses = [area, general, if (named.isNotEmpty) named];
-    return '#filter ${clauses.join(' ')}\r\n';
+  /// `a/N/W/S/E`, with longitudes brought into [-180, 180]. The map can report
+  /// a view beyond that range; one that crosses the antimeridian needs two
+  /// clauses, because the server expects W < E.
+  static String _areaClause(double n, double w, double s, double e) {
+    String clause(double west, double east) =>
+        'a/${n.toStringAsFixed(2)}/${west.toStringAsFixed(2)}'
+        '/${s.toStringAsFixed(2)}/${east.toStringAsFixed(2)}';
+
+    if (e - w >= 360) return clause(-180, 180);
+    if (w >= -180 && e <= 180) return clause(w, e);
+    final west = (w + 180) % 360 - 180;
+    final east = west + (e - w);
+    if (east <= 180) return clause(west, east);
+    return '${clause(west, 180)} ${clause(-180, east - 360)}';
   }
 
   static String _buildAreaClause(LatLngBox box, AprsIsFilterConfig config) {
@@ -119,8 +166,7 @@ abstract final class AprsIsFilterBuilder {
     final effectiveW = min(paddedW, midLon - minHalf);
     final effectiveE = max(paddedE, midLon + minHalf);
 
-    return 'a/${effectiveN.toStringAsFixed(2)}/${effectiveW.toStringAsFixed(2)}'
-        '/${effectiveS.toStringAsFixed(2)}/${effectiveE.toStringAsFixed(2)}';
+    return _areaClause(effectiveN, effectiveW, effectiveS, effectiveE);
   }
 
   /// Validates a named-bulletin-group suffix. Spec §3.2.16 caps the addressee

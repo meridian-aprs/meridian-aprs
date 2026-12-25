@@ -118,7 +118,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Bulletins | `BLN0`–`BLN9` general and `BLN*NAME` named; SQLite-backed receive store (ADR-067) with `(source, addressee)` upsert and retention sweeper |
 | Outgoing bulletins | Fixed-interval retransmission + initial pulse + max lifetime (ADR-057); main-isolate scheduler + parallel 30 s background-isolate timer, both reading/writing the shared SQLite DB so background transmissions no longer drift out of sync on resume (ADR-067 fixes ADR-057/061) |
 | Bulletin distance filter | Client-side haversine vs operator manual position; RF + named groups never distance-filtered |
-| APRS-IS group filter | `g/BLN0..9` always; `g/BLN*NAME` per enabled subscription (ADR-058); rebuilt on subscription change |
+| APRS-IS group filter | `g/BLN0..9` always; `g/BLN*NAME` per enabled subscription; own callsign (any SSID) and enabled message groups from any distance (ADR-058); rebuilt on change |
 | Matcher precedence | Bulletin → Direct → Group (ADR-055) — load-bearing for ACK correctness |
 | Messaging tabs | Direct / Groups / Bulletins via platform-adaptive segmented control (ADR-059) |
 | Compose | 67-character body cap; CallsignField with regex validation |
