@@ -213,6 +213,10 @@ class MessageService extends ChangeNotifier {
   /// Used to derive cross-SSID status for incoming messages.
   String get myFullAddress => normalizeCallsign(_settings.fullAddress);
 
+  /// Whether [callsign] is the operator's own, under any SSID.
+  bool isOwnCallsign(String callsign) =>
+      _settings.operatorIdentity.matchesOwnCallsign(callsign);
+
   bool get showOtherSsids => _showOtherSsids;
 
   /// True if [peerCallsign] is a group-conversation key (`#GROUP:<NAME>`).
@@ -526,6 +530,13 @@ class MessageService extends ChangeNotifier {
     final source = packet.source.trim().toUpperCase();
     final text = packet.message;
     final wireId = packet.messageId;
+
+    // Our own group messages and bulletins come back through digipeaters and
+    // APRS-IS; the outgoing copy is already on screen (#117). Direct messages
+    // between our own SSIDs are real traffic and stay.
+    if (classification is! DirectClassification && isOwnCallsign(source)) {
+      return;
+    }
 
     switch (classification) {
       case BulletinClassification(:final info):

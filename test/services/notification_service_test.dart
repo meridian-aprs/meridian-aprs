@@ -121,9 +121,13 @@ class _Fixture {
     await db.close();
   }
 
-  void injectInbound(String from, String text, {String msgId = '042'}) {
-    // Build an APRS message line addressed to our callsign (W1AW-9).
-    stationService.ingestLine('$from>APMDN0::W1AW-9   :$text{$msgId');
+  void injectInbound(
+    String from,
+    String text, {
+    String msgId = '042',
+    String to = 'W1AW-9', // our callsign
+  }) {
+    stationService.ingestLine('$from>APMDN0::${to.padRight(9)}:$text{$msgId');
   }
 }
 
@@ -200,6 +204,36 @@ void main() {
         expect(f.bannerController.current!.callsign, 'K6ABC');
       },
     );
+
+    test('an echo of our own message shows no banner (#113)', () async {
+      await f.notificationService.setNotifyOtherSsids(true);
+      f.injectInbound('W1AW-9', 'to myself');
+      f.injectInbound('W1AW-9', 'to the car', to: 'W1AW-7', msgId: '043');
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(f.messageService.conversationWith('W1AW-9')!.messages, isNotEmpty);
+      expect(f.bannerController.current, isNull);
+    });
+
+    test(
+      'a message from our other SSID to this station shows a banner',
+      () async {
+        f.injectInbound('W1AW-7', 'from the car');
+        await Future.delayed(const Duration(milliseconds: 50));
+        expect(f.bannerController.current?.callsign, 'W1AW-7');
+      },
+    );
+
+    test('messages between our other SSIDs follow notifyOtherSsids', () async {
+      f.injectInbound('W1AW-7', 'first', to: 'W1AW-5');
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(f.messageService.conversationWith('W1AW-7')!.messages, isNotEmpty);
+      expect(f.bannerController.current, isNull);
+
+      await f.notificationService.setNotifyOtherSsids(true);
+      f.injectInbound('W1AW-7', 'second', to: 'W1AW-5', msgId: '043');
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(f.bannerController.current, isNotNull);
+    });
 
     test('duplicate message does not trigger a second banner', () async {
       f.injectInbound('WB5XYZ', 'Hello', msgId: '001');

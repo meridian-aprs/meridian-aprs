@@ -133,6 +133,28 @@ void _ingestLine(_Fixture f, String line) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('echoes of our own group messages and bulletins are dropped '
+      '(#117)', () async {
+    final f = await _Fixture.create();
+    for (final own in ['W1ABC-7', 'W1ABC', 'W1ABC-9']) {
+      await f.stationService.ingestLine('$own>APRS,DIGI*::CQ       :hi all{01');
+      await f.stationService.ingestLine('$own>APRS,DIGI*::BLN1     :net 8pm');
+    }
+    expect(f.service.conversationForGroup('CQ'), isNull);
+    expect(f.bulletins.bulletins, isEmpty);
+
+    await f.stationService.ingestLine('K9XYZ>APRS,DIGI*::CQ       :hi all{01');
+    await f.stationService.ingestLine('K9XYZ>APRS,DIGI*::BLN1     :net 8pm');
+    expect(f.service.conversationForGroup('CQ')!.messages, hasLength(1));
+    expect(f.bulletins.bulletins, hasLength(1));
+  });
+
+  test('a direct message from another of our SSIDs is kept', () async {
+    final f = await _Fixture.create();
+    await f.stationService.ingestLine('W1ABC-9>APRS::W1ABC-7  :from the car{1');
+    expect(f.service.conversationWith('W1ABC-9')!.messages, hasLength(1));
+  });
+
   group('direct classification', () {
     test('exact-match direct message is stored and ACKed', () async {
       final f = await _Fixture.create();
