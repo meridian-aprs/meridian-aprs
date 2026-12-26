@@ -31,6 +31,7 @@ void main() {
   late List<Map<dynamic, dynamic>> toMain;
   Future<void> Function()? duringLogin;
   late List<(String, PacketSource)> logged;
+  late (String?, String?) shown; // Notification title and text.
   late List<({String host, int port, String login, String line})> oneShots;
 
   /// [mainAlive] false simulates the app having been swiped away.
@@ -83,10 +84,13 @@ void main() {
       onFallbackSent: (line) => logged.add((line, PacketSource.aprsIs)),
     );
     toMain = [];
+    shown = (null, null);
     duringLogin = null;
     oneShots = [];
     task = MeridianConnectionTask(
       credentialStore: store,
+      updateNotification: ({title, text}) async =>
+          shown = (title ?? shown.$1, text ?? shown.$2),
       ackTimeout: Duration(milliseconds: mainAlive ? 5000 : 20),
       sendToMain: (data) {
         toMain.add(data as Map);
@@ -344,6 +348,101 @@ void main() {
       task.onReceiveData({'type': 'stop_beaconing'});
       await pending;
       expect(oneShots, isEmpty);
+    });
+  });
+
+  group('notification (#158)', () {
+    const notConnected = 'Meridian — Not connected';
+    const stopped = 'Beaconing stopped. Open Meridian to resume.';
+
+    /// A heartbeat, and the notification update it starts.
+    Future<void> heartbeat() async {
+      task.onRepeatEvent(DateTime.now());
+      await pumpEventQueue();
+    }
+
+    Future<void> startBeaconing() async {
+      task.onReceiveData({
+        'type': 'start_beaconing',
+        'last_beacon_ts': DateTime.now().millisecondsSinceEpoch,
+      });
+      await pumpEventQueue();
+      addTearDown(() => task.onReceiveData({'type': 'stop_beaconing'}));
+    }
+
+    final auto = {'beacon_mode': BeaconMode.auto.index};
+
+    test('main isolate alive: only the text is updated', () async {
+      await build(prefs: auto, connected: {ConnectionType.bleTnc});
+      await startBeaconing();
+      for (var i = 0; i < 3; i++) {
+        await heartbeat();
+      }
+      expect(shown, (null, 'Beaconing · Last beacon: just now'));
+    });
+
+    test('unlicensed while beaconing: receive only', () async {
+      await build(
+        prefs: {...auto, 'user_is_licensed': false},
+        connected: {ConnectionType.bleTnc},
+      );
+      await startBeaconing();
+      await heartbeat();
+      expect(shown, (null, 'Receive only'));
+    });
+
+    test('main isolate gone, no fallback: says beaconing stopped', () async {
+      await build(
+        mainAlive: false,
+        prefs: {...auto, 'aprs_is_auto_connect': false},
+      );
+      await startBeaconing();
+      await heartbeat(); // The first unanswered check could just be late.
+      expect(shown.$1, isNull);
+      await heartbeat();
+      expect(shown, (notConnected, stopped));
+    });
+
+    test('an unanswered beacon shows it right away', () async {
+      await build(
+        mainAlive: false,
+        prefs: {...auto, 'aprs_is_auto_connect': false},
+      );
+      await startBeaconing();
+      await task.debugSendBeacon();
+      expect(shown, (notConnected, stopped));
+    });
+
+    test('main isolate gone, fallback in use: says APRS-IS', () async {
+      await build(
+        mainAlive: false,
+        prefs: {...auto, 'aprs_is_auto_connect': true},
+      );
+      await startBeaconing();
+      await task.debugSendBeacon();
+      expect(oneShots, hasLength(1));
+      expect(shown, (
+        'Meridian — Beaconing via APRS-IS',
+        'Last beacon: just now',
+      ));
+    });
+
+    test('main isolate gone without beaconing: just not connected', () async {
+      await build(mainAlive: false);
+      await heartbeat();
+      await heartbeat();
+      expect(shown, (notConnected, 'Open Meridian to reconnect.'));
+    });
+
+    test('hands the notification back when the main isolate answers', () async {
+      await build(mainAlive: false);
+      await heartbeat();
+      await heartbeat();
+      await heartbeat();
+      expect(toMain.last['main_gone'], isTrue);
+      task.onReceiveData({'type': 'main_alive'});
+      await heartbeat();
+      expect(toMain.last['main_gone'], isFalse);
     });
   });
 

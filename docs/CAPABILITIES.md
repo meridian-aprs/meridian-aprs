@@ -160,7 +160,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 
 | Platform | Strategy |
 |---|---|
-| Android | `flutter_foreground_task` foreground service; persistent notification; auto-reconnect; background packet RX + beaconing in a separate isolate (ADR-025, ADR-061) |
+| Android | `flutter_foreground_task` foreground service; persistent notification, which also says when the app is gone and beaconing has stopped, or that Meridian is receive-only; auto-reconnect; background packet RX + beaconing in a separate isolate (ADR-025, ADR-061) |
 | iOS | Main isolate continues in background (ADR-032); `voip` + `bluetooth-central` + `location` `UIBackgroundModes`; Live Activity for Dynamic Island / Lock Screen status (ADR-030, ADR-031) |
 | macOS | App keeps running while foregrounded; no background-specific lifecycle |
 | Windows | Same |

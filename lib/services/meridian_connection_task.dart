@@ -67,11 +67,13 @@ class MeridianConnectionTask extends TaskHandler {
     SecureCredentialStore? credentialStore,
     AprsIsOneShotSender oneShotSender = sendAprsIsOneShot,
     Duration ackTimeout = const Duration(seconds: 10),
+    Future<void> Function({String? title, String? text})? updateNotification,
   }) : _clock = clock,
        _sendToMain = sendToMain ?? FlutterForegroundTask.sendDataToMain,
        _credentialStore = credentialStore,
        _oneShotSender = oneShotSender,
-       _ackTimeout = ackTimeout;
+       _ackTimeout = ackTimeout,
+       _updateNotification = updateNotification ?? _updateService;
 
   final Clock _clock;
   final void Function(Object data) _sendToMain;
@@ -83,6 +85,22 @@ class MeridianConnectionTask extends TaskHandler {
   /// for the ack to arrive: a main isolate that accepts at the last moment must
   /// not be mistaken for a dead one, or the packet would go out twice.
   final Duration _ackTimeout;
+
+  final Future<void> Function({String? title, String? text})
+  _updateNotification;
+
+  static Future<void> _updateService({String? title, String? text}) =>
+      FlutterForegroundTask.updateService(
+        notificationTitle: title,
+        notificationText: text,
+      );
+
+  /// True once the main isolate stops answering, usually because the user
+  /// swiped the app away. This isolate then owns the whole notification.
+  bool _mainGone = false;
+
+  /// Whether the main isolate has sent anything since the last heartbeat.
+  bool _heardFromMain = true;
 
   /// How long an accepted request may take to transmit. Generous because BLE
   /// writes can queue; hitting it means the main isolate died mid-send.
@@ -166,9 +184,13 @@ class MeridianConnectionTask extends TaskHandler {
     // Dart Timer because Dart Timers in the main isolate can be stretched
     // arbitrarily under Android Doze, leaving the in-isolate read watchdog
     // unable to fire (Issue #76).
+    if (!_heardFromMain) _mainGone = true;
+    _heardFromMain = false;
     _sendToMain({
       'type': 'aprs_is_liveness_check',
       'now_ms': _clock().millisecondsSinceEpoch,
+      // If this turns out to be wrong, the main isolate restores its content.
+      'main_gone': _mainGone,
     });
 
     // Also refreshes the "last beacon: Xm ago" notification text so it stays
@@ -177,20 +199,61 @@ class MeridianConnectionTask extends TaskHandler {
     // only refreshed when this isolate is actually scheduling beacons —
     // otherwise BSM on the main isolate is authoritative for the body
     // (e.g. "Beaconing off" while only a connection is keeping the FGS up).
-    if (_beaconTimer == null) return;
+    _refreshNotification(); // ignore: unawaited_futures
+  }
+
+  /// Shows what is true from here: the last beacon while the main isolate is
+  /// alive, and also the connection state once it is gone (#158).
+  Future<void> _refreshNotification() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final licensed = StationSettingsService.isLicensedFrom(prefs);
     final ts = _lastBeaconTs;
-    if (ts == null) return;
-    final diffMs = _clock().millisecondsSinceEpoch - ts;
-    final minutes = diffMs ~/ 60000;
-    final ago = minutes < 1 ? 'just now' : '${minutes}m ago';
-    FlutterForegroundTask.updateService(
-      notificationText: 'Beaconing · Last beacon: $ago',
-    );
+    final String? lastBeacon;
+    if (ts == null) {
+      lastBeacon = null;
+    } else {
+      final minutes = (_clock().millisecondsSinceEpoch - ts) ~/ 60000;
+      lastBeacon =
+          'Last beacon: ${minutes < 1 ? 'just now' : '${minutes}m ago'}';
+    }
+
+    if (!_mainGone) {
+      if (_beaconTimer == null) return;
+      if (!licensed) {
+        await _updateNotification(text: 'Receive only');
+      } else if (lastBeacon != null) {
+        await _updateNotification(text: 'Beaconing · $lastBeacon');
+      }
+      return;
+    }
+
+    // Every connection closed with the main isolate. Beacons can still go out
+    // over the APRS-IS fallback in [_transmit].
+    final beaconing = _wantsBeaconing && _activeMode != BeaconMode.manual;
+    if (beaconing &&
+        licensed &&
+        AprsIsConnection.autoConnectFrom(prefs) &&
+        _beaconingEnabled(prefs, ConnectionType.aprsIs)) {
+      await _updateNotification(
+        title: 'Meridian — Beaconing via APRS-IS',
+        text: lastBeacon ?? 'No beacon sent yet',
+      );
+    } else {
+      await _updateNotification(
+        title: 'Meridian — Not connected',
+        text: beaconing && licensed
+            ? 'Beaconing stopped. Open Meridian to resume.'
+            : 'Open Meridian to reconnect.',
+      );
+    }
   }
 
   @override
   void onReceiveData(Object data) {
     if (data is! Map) return;
+    _heardFromMain = true;
+    _mainGone = false;
     final msg = Map<String, dynamic>.from(data);
     final type = msg['type'] as String?;
     switch (type) {
@@ -368,18 +431,16 @@ class MeridianConnectionTask extends TaskHandler {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        await FlutterForegroundTask.updateService(
-          notificationText:
-              'Smart beaconing unavailable — location service off',
+        await _updateNotification(
+          text: 'Smart beaconing unavailable — location service off',
         );
         return;
       }
       final permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        await FlutterForegroundTask.updateService(
-          notificationText:
-              'Smart beaconing unavailable — location permission required',
+        await _updateNotification(
+          text: 'Smart beaconing unavailable — location permission required',
         );
         return;
       }
@@ -508,11 +569,7 @@ class MeridianConnectionTask extends TaskHandler {
     // the BeaconingService timer on resume, even if the IPC message is delayed.
     await prefs.setInt('bg_last_beacon_ts', tsMs);
 
-    // Update notification body only — title is managed by BackgroundServiceManager
-    // on the main isolate and reflects the actual connection state.
-    await FlutterForegroundTask.updateService(
-      notificationText: 'Beaconing · Last beacon: just now',
-    );
+    await _refreshNotification();
   }
 
   static bool _beaconingEnabled(SharedPreferences prefs, ConnectionType type) =>
@@ -549,6 +606,8 @@ class MeridianConnectionTask extends TaskHandler {
       );
     } on TimeoutException {
       // No ack: the main isolate is gone, and any TNC connection with it.
+      _mainGone = true;
+      await _refreshNotification();
     } finally {
       _pendingAcks.remove(id);
       _pendingResults.remove(id);

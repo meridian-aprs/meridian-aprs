@@ -81,12 +81,17 @@ class TxService extends ChangeNotifier {
     if (_wasLicensed && !nowLicensed) {
       _unlicensedNotified = false;
     }
+    final changed = _wasLicensed != nowLicensed;
     _wasLicensed = nowLicensed;
+    if (changed) notifyListeners();
   }
 
   // ---------------------------------------------------------------------------
   // Public API — routing
   // ---------------------------------------------------------------------------
+
+  /// Whether transmitting is allowed at all. Listeners hear when it changes.
+  bool get isLicensed => _settings.isLicensed;
 
   /// Stream of [TxEvent]s for UI banner display. Surfaces TNC connect /
   /// disconnect transitions and unlicensed-mode TX rejections.

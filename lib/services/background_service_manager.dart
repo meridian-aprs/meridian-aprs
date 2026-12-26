@@ -143,6 +143,7 @@ class BackgroundServiceManager extends ChangeNotifier
        _clock = clock {
     _registry.addListener(_onServiceStateChanged);
     _beaconing.addListener(_onServiceStateChanged);
+    _tx.addListener(_onServiceStateChanged);
     if (!kIsWeb && Platform.isAndroid) {
       WidgetsBinding.instance.addObserver(this);
       FlutterForegroundTask.addTaskDataCallback(_onTaskData);
@@ -550,6 +551,12 @@ class BackgroundServiceManager extends ChangeNotifier
         final aprsLine = msg['aprs_line'] as String?;
         if (aprsLine != null) _onFallbackSent?.call(aprsLine);
       case 'aprs_is_liveness_check':
+        if (_detached) return;
+        _sendToTask({'type': 'main_alive'});
+        // It took us for gone and replaced the notification.
+        if (msg['main_gone'] == true) {
+          _pushNotificationUpdate(); // ignore: unawaited_futures
+        }
         _checkAprsIsLiveness();
     }
   }
@@ -909,6 +916,7 @@ class BackgroundServiceManager extends ChangeNotifier
   }
 
   String _buildBody() {
+    if (!_tx.isLicensed) return 'Receive only';
     final beaconPart = _buildBeaconPart();
     final agoPart = _beaconing.lastBeaconAgo;
     if (agoPart != null && _beaconing.isActive) {
@@ -978,6 +986,7 @@ class BackgroundServiceManager extends ChangeNotifier
   void dispose() {
     _registry.removeListener(_onServiceStateChanged);
     _beaconing.removeListener(_onServiceStateChanged);
+    _tx.removeListener(_onServiceStateChanged);
     _updateDebounce?.cancel();
     for (final timer in _reconnectTimers.values) {
       timer?.cancel();
