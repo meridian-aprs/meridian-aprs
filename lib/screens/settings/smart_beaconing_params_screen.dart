@@ -153,7 +153,7 @@ class _SmartBeaconingParamsScreenState
             ],
           ),
         ),
-        Slider(
+        Slider.adaptive(
           min: min,
           max: max,
           value: value.clamp(min, max),

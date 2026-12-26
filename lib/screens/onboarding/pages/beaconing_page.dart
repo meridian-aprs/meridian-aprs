@@ -199,7 +199,7 @@ class _BeaconingPageState extends State<BeaconingPage> {
                       ),
                     ],
                   ),
-                  Slider(
+                  Slider.adaptive(
                     min: 1,
                     max: 60,
                     divisions: 59,

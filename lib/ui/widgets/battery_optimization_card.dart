@@ -134,7 +134,9 @@ class _BatteryOptimizationCardState extends State<BatteryOptimizationCard>
                     ? const SizedBox(
                         width: 14,
                         height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                        ),
                       )
                     : const Icon(Symbols.tune),
                 label: const Text('Allow'),
