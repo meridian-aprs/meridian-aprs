@@ -147,6 +147,7 @@ class BackgroundServiceManager extends ChangeNotifier
     if (!kIsWeb && Platform.isAndroid) {
       WidgetsBinding.instance.addObserver(this);
       FlutterForegroundTask.addTaskDataCallback(_onTaskData);
+      _reclaimBeaconing();
       SharedPreferences.getInstance().then((prefs) {
         _backgroundActivityEnabled = prefs.getBool(_keyBgActivity) ?? true;
         // Not just notifyListeners: a launch-time auto-connect can finish before
@@ -360,6 +361,14 @@ class BackgroundServiceManager extends ChangeNotifier
     return false;
   }
 
+  /// The service may have outlived a previous run of the app (swiped away) and
+  /// still be beaconing. From here on this isolate does it, or neither does.
+  void _reclaimBeaconing() => _sendToTask({'type': 'stop_beaconing'});
+
+  /// Test-only entrypoint; the constructor does this on Android only.
+  @visibleForTesting
+  void debugReclaimBeaconing() => _reclaimBeaconing();
+
   Future<void> stopService() async {
     if (!Platform.isAndroid) return;
     // Tell the BG isolate to drop its `_wantsBeaconing` gate before the FGS
@@ -496,7 +505,7 @@ class BackgroundServiceManager extends ChangeNotifier
     if (!_beaconing.isActive) return;
     SharedPreferences.getInstance().then((prefs) async {
       await prefs.reload();
-      final bgTsMs = prefs.getInt('bg_last_beacon_ts');
+      final bgTsMs = prefs.getInt(BeaconingService.keyLastBeacon);
       final mainTs = _beaconing.lastBeaconAt;
       final DateTime ts;
       if (bgTsMs != null) {

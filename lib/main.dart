@@ -307,6 +307,7 @@ Future<void> main() async {
         service.recordOutgoing(line, source: PacketSource.aprsIs),
     onResumed: bulletinService.refreshOutgoing,
   );
+  await beaconingService.resumeLastSession();
 
   // ---------------------------------------------------------------------------
   // iOS background service (v0.9)

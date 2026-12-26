@@ -136,6 +136,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Per-connection enable | `conn.beaconingEnabled` toggle; persisted as `beacon_enabled_<id>`; applies equally to Android background beacons (ADR-075) |
 | TX routing | Unconditional Serial > Classic BT > BLE > APRS-IS (ADR-029, ADR-051); no per-message override |
 | Tocall | `APMDN0` (v0.x); `APMDN?` allocated for v1.0; `APMDNZ` reserved for dev/nightly |
+| Restart | Beaconing that was on resumes when the app is opened again, on the same schedule |
 | License | Turning it off stops beaconing; turning it back on does not restart it (ADR-044) |
 | Manual beacon | One-tap via `BeaconFAB` while in `manual` mode |
 | Long-press cooldown | Cooldown guard on `BeaconFAB` to prevent accidental rapid send |

@@ -17,7 +17,7 @@ import '../core/transport/aprs_is_one_shot.dart';
 import '../core/util/clock.dart';
 import '../database/database_provider.dart';
 import '../database/meridian_database.dart';
-import 'beaconing_service.dart' show BeaconMode;
+import 'beaconing_service.dart' show BeaconMode, BeaconingService;
 import 'messaging_settings_service.dart';
 import 'station_settings_service.dart';
 
@@ -567,7 +567,7 @@ class MeridianConnectionTask extends TaskHandler {
 
     // Persist timestamp to SharedPreferences so the main isolate can sync
     // the BeaconingService timer on resume, even if the IPC message is delayed.
-    await prefs.setInt('bg_last_beacon_ts', tsMs);
+    await prefs.setInt(BeaconingService.keyLastBeacon, tsMs);
 
     await _refreshNotification();
   }

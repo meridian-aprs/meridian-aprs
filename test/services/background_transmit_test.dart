@@ -381,6 +381,14 @@ void main() {
       expect(shown, (null, 'Beaconing · Last beacon: just now'));
     });
 
+    test('a restarted app takes beaconing back from the service', () async {
+      await build(prefs: auto, connected: {ConnectionType.bleTnc});
+      await startBeaconing();
+      expect(task.debugWantsBeaconing, isTrue);
+      manager.debugReclaimBeaconing();
+      expect(task.debugWantsBeaconing, isFalse);
+    });
+
     test('unlicensed while beaconing: receive only', () async {
       await build(
         prefs: {...auto, 'user_is_licensed': false},

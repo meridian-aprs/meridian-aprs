@@ -108,10 +108,13 @@ class _Fixture {
 /// Build the fixture and run [body] inside a `fakeAsync` zone.
 ///
 /// Wraps the boilerplate so individual tests stay focused on their assertions.
-void _runFakeAsync(Future<void> Function(_Fixture f, FakeAsync async) body) {
+void _runFakeAsync(
+  Future<void> Function(_Fixture f, FakeAsync async) body, {
+  Map<String, Object> prefs = const {},
+}) {
   fakeAsync((async) {
     late _Fixture f;
-    _Fixture.build(async).then((built) => f = built);
+    _Fixture.build(async, prefs: prefs).then((built) => f = built);
     async.flushMicrotasks();
     body(f, async);
     async.flushMicrotasks();
@@ -484,6 +487,84 @@ void main() {
         async.flushMicrotasks();
         expect(events, isEmpty);
         await sub.cancel();
+      });
+    });
+  });
+
+  group('resuming after a restart (#158)', () {
+    /// A new app run [ago] after the last beacon.
+    Map<String, Object> saved(Duration ago, {Map<String, Object>? extra}) => {
+      'beaconing_active': true,
+      'beacon_mode': BeaconMode.auto.index,
+      'beacon_interval_s': 600,
+      'bg_last_beacon_ts': DateTime(
+        2026,
+        4,
+        26,
+        12,
+      ).subtract(ago).millisecondsSinceEpoch,
+      ...?extra,
+    };
+
+    Future<void> launch(_Fixture f) async {
+      await f.svc.loadPersistedSettings();
+      await f.svc.resumeLastSession();
+    }
+
+    test('keeps to the schedule', () {
+      _runFakeAsync(prefs: saved(const Duration(minutes: 4)), (f, async) async {
+        unawaited(launch(f));
+        async.flushMicrotasks();
+        expect(f.svc.isActive, isTrue);
+        async.elapse(const Duration(seconds: 359));
+        expect(f.tx.sentBeacons, isEmpty);
+        async.elapse(const Duration(seconds: 1));
+        expect(f.tx.sentBeacons, hasLength(1));
+      });
+    });
+
+    test('an overdue beacon waits for the connections', () {
+      _runFakeAsync(prefs: saved(const Duration(days: 1)), (f, async) async {
+        unawaited(launch(f));
+        async.elapse(const Duration(seconds: 29));
+        expect(f.tx.sentBeacons, isEmpty);
+        async.elapse(const Duration(seconds: 1));
+        expect(f.tx.sentBeacons, hasLength(1));
+      });
+    });
+
+    test('stays off when off, unlicensed or manual', () {
+      for (final extra in <Map<String, Object>>[
+        {'beaconing_active': false},
+        {'user_is_licensed': false},
+        {'beacon_mode': BeaconMode.manual.index},
+      ]) {
+        _runFakeAsync(prefs: saved(const Duration(days: 1), extra: extra), (
+          f,
+          async,
+        ) async {
+          unawaited(launch(f));
+          async.elapse(const Duration(hours: 1));
+          expect(f.svc.isActive, isFalse, reason: '$extra');
+          expect(f.tx.sentBeacons, isEmpty, reason: '$extra');
+        });
+      }
+    });
+
+    test('starting, stopping and sending are remembered', () {
+      _runFakeAsync((f, async) async {
+        final prefs = await SharedPreferences.getInstance();
+        await f.svc.setMode(BeaconMode.auto);
+        unawaited(f.svc.startBeaconing());
+        async.flushMicrotasks();
+        expect(prefs.getBool('beaconing_active'), isTrue);
+        expect(
+          prefs.getInt('bg_last_beacon_ts'),
+          f.fakeNow().millisecondsSinceEpoch,
+        );
+        unawaited(f.svc.stopBeaconing());
+        async.flushMicrotasks();
+        expect(prefs.getBool('beaconing_active'), isFalse);
       });
     });
   });
