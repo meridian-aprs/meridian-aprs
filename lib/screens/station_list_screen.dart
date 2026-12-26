@@ -18,10 +18,22 @@ import '../ui/widgets/station_search_delegate.dart';
 /// info sheet. The callback receives the selected station so the caller can
 /// pan the map to it and switch to the map tab.
 class StationListScreen extends StatelessWidget {
-  const StationListScreen({super.key, required this.service, this.onShowOnMap});
+  const StationListScreen({
+    super.key,
+    required this.service,
+    this.onShowOnMap,
+    this.appBarStatus,
+    this.appBarActions = const [],
+  });
 
   final StationService service;
   final void Function(Station)? onShowOnMap;
+
+  /// Shown before the search button, which keeps the icon buttons together.
+  final Widget? appBarStatus;
+
+  /// Added at the end of the app bar, for a layout without one of its own.
+  final List<Widget> appBarActions;
 
   @override
   Widget build(BuildContext context) {
@@ -29,11 +41,13 @@ class StationListScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Stations'),
         actions: [
+          ?appBarStatus,
           IconButton(
             icon: const Icon(Symbols.search),
             tooltip: 'Search stations',
             onPressed: () => _openSearch(context),
           ),
+          ...appBarActions,
         ],
       ),
       body: StationListBody(service: service, onShowOnMap: onShowOnMap),

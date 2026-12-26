@@ -243,26 +243,27 @@ class _MobileScaffoldState extends State<MobileScaffold> {
         .select<ConnectionRegistry, (ConnectionStatus, bool, bool)>(
           (r) => (r.aggregateStatus, r.isAnyConnected, r.isAnyTxRejected),
         );
+    final settingsButton = [
+      IconButton(
+        icon: const Icon(Symbols.settings),
+        tooltip: 'Settings',
+        onPressed: widget.onNavigateToSettings,
+      ),
+      const SizedBox(width: 4),
+    ];
+    final statusPill = MeridianStatusPill(
+      status: status,
+      label: _aggregateLabel(status),
+      warning: txRejected ? 'Login failed' : null,
+      onTap: _navigateToConnection,
+    );
     return Scaffold(
       appBar: _buildAppBar(
         AppBar(
           // The map doesn't scroll, but the hidden tabs do.
           notificationPredicate: (_) => false,
           title: const MeridianWordmark.horizontal(height: 40),
-          actions: [
-            MeridianStatusPill(
-              status: status,
-              label: _aggregateLabel(status),
-              warning: txRejected ? 'Login failed' : null,
-              onTap: _navigateToConnection,
-            ),
-            IconButton(
-              icon: const Icon(Symbols.settings),
-              tooltip: 'Settings',
-              onPressed: widget.onNavigateToSettings,
-            ),
-            const SizedBox(width: 4),
-          ],
+          actions: [statusPill, ...settingsButton],
         ),
       ),
       bottomNavigationBar: Builder(
@@ -437,7 +438,13 @@ class _MobileScaffoldState extends State<MobileScaffold> {
           ),
 
           // Index 1 — Packet log.
-          _Tab(index: 1, child: PacketLogScreen(service: widget.service)),
+          _Tab(
+            index: 1,
+            child: PacketLogScreen(
+              service: widget.service,
+              appBarActions: [statusPill, ...settingsButton],
+            ),
+          ),
 
           // Index 2 — Station list.
           _Tab(
@@ -445,14 +452,25 @@ class _MobileScaffoldState extends State<MobileScaffold> {
             child: StationListScreen(
               service: widget.service,
               onShowOnMap: _showStationOnMap,
+              appBarStatus: statusPill,
+              appBarActions: settingsButton,
             ),
           ),
 
           // Index 3 — Messages.
-          const _Tab(index: 3, child: MessagesScreen()),
+          _Tab(
+            index: 3,
+            child: MessagesScreen(
+              appBarActions: [statusPill, ...settingsButton],
+            ),
+          ),
 
           // Index 4 — Connection.
-          const _Tab(index: 4, child: ConnectionScreen()),
+          // It shows the status of each connection itself.
+          _Tab(
+            index: 4,
+            child: ConnectionScreen(appBarActions: settingsButton),
+          ),
         ],
       ),
     );

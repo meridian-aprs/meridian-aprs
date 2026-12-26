@@ -32,7 +32,10 @@ enum MessagesTab { direct, groups, bulletins }
 // ---------------------------------------------------------------------------
 
 class MessagesScreen extends StatefulWidget {
-  const MessagesScreen({super.key});
+  const MessagesScreen({super.key, this.appBarActions = const []});
+
+  /// Added at the end of the app bar, for a layout without one of its own.
+  final List<Widget> appBarActions;
 
   @override
   State<MessagesScreen> createState() => _MessagesScreenState();
@@ -93,16 +96,23 @@ class _MessagesScreenState extends State<MessagesScreen> {
               tooltip: 'New message',
               onPressed: () => _openCompose(context),
             ),
+          ...widget.appBarActions,
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: _MessagesTabSwitcher(
-              current: _tab,
-              directUnread: directUnread,
-              groupUnread: groupUnread,
-              onChanged: (t) => setState(() => _tab = t),
+          // Fixed, because a taller control would push the title up.
+          child: SizedBox(
+            height: 56,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: _MessagesTabSwitcher(
+                  current: _tab,
+                  directUnread: directUnread,
+                  groupUnread: groupUnread,
+                  onChanged: (t) => setState(() => _tab = t),
+                ),
+              ),
             ),
           ),
         ),
@@ -171,23 +181,23 @@ class _MessagesTabSwitcher extends StatelessWidget {
         ButtonSegment(
           value: MessagesTab.direct,
           icon: _UnreadBadge(count: directUnread),
-          label: const Text('Direct'),
+          label: _label('Direct'),
         ),
         ButtonSegment(
           value: MessagesTab.groups,
           icon: _UnreadBadge(count: groupUnread),
-          label: const Text('Groups'),
+          label: _label('Groups'),
         ),
-        const ButtonSegment(
-          value: MessagesTab.bulletins,
-          label: Text('Bulletins'),
-        ),
+        ButtonSegment(value: MessagesTab.bulletins, label: _label('Bulletins')),
       ],
       selected: {current},
       onSelectionChanged: (s) => onChanged(s.first),
       showSelectedIcon: false,
     );
   }
+
+  static Widget _label(String text) =>
+      Text(text, maxLines: 1, overflow: TextOverflow.ellipsis);
 }
 
 /// Small wrapper so SegmentedButton's icon slot gracefully hides when the
