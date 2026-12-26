@@ -1,9 +1,11 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
+import 'package:meridian_aprs/map/meridian_tile_provider.dart';
 import 'package:meridian_aprs/screens/map_screen.dart';
 import 'package:meridian_aprs/services/background_service_manager.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
@@ -21,10 +23,11 @@ import 'fake_secure_credential_store.dart';
 import 'test_database.dart';
 
 /// Shows [MapScreen] at phone size, with one disconnected APRS-IS connection
-/// (`aprs_is`, a [FakeMeridianConnection]) registered.
+/// (`aprs_is`, a [FakeMeridianConnection]) registered, and [ble] if given.
 Future<({StationService service, ConnectionRegistry registry})> pumpMapScreen(
-  WidgetTester tester,
-) async {
+  WidgetTester tester, {
+  MeridianConnection? ble,
+}) async {
   // Below 600 px, so that MobileScaffold is selected.
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1.0;
@@ -42,6 +45,8 @@ Future<({StationService service, ConnectionRegistry registry})> pumpMapScreen(
       type: ConnectionType.aprsIs,
     ),
   );
+
+  if (ble != null) registry.register(ble);
 
   final db = buildTestDatabase();
   final service = StationService(
@@ -98,10 +103,25 @@ Future<({StationService service, ConnectionRegistry registry})> pumpMapScreen(
           value: bgServiceManager,
         ),
       ],
-      child: MaterialApp(home: MapScreen(service: service)),
+      child: MaterialApp(
+        home: MapScreen(service: service, tileProvider: _BlankTiles()),
+      ),
     ),
   );
   await tester.pump();
 
   return (service: service, registry: registry);
+}
+
+/// Blank tiles, so that no test uses the network or a tile cache on disk.
+class _BlankTiles extends TileProvider implements MeridianTileProvider {
+  @override
+  String tileUrl(Brightness brightness) => '{z}/{x}/{y}';
+
+  @override
+  TileProvider buildTileProvider() => this;
+
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) =>
+      MemoryImage(TileProvider.transparentImage);
 }
