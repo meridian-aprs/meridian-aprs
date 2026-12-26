@@ -122,7 +122,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Matcher precedence | Bulletin → Direct → Group (ADR-055) — load-bearing for ACK correctness |
 | Messaging tabs | Direct / Groups / Bulletins via platform-adaptive segmented control (ADR-059) |
 | Compose | 67-character body cap; CallsignField with regex validation |
-| TX gating | Hard-blocked when `isLicensed == false`; turning the license off also stops beaconing, which must be started again by hand; APRS-IS uses `N0CALL/-1` silently for unlicensed users |
+| TX gating | Hard-blocked when `isLicensed == false`; APRS-IS uses `N0CALL/-1` silently for unlicensed users |
 
 ---
 
@@ -136,6 +136,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Per-connection enable | `conn.beaconingEnabled` toggle; persisted as `beacon_enabled_<id>`; applies equally to Android background beacons (ADR-075) |
 | TX routing | Unconditional Serial > Classic BT > BLE > APRS-IS (ADR-029, ADR-051); no per-message override |
 | Tocall | `APMDN0` (v0.x); `APMDN?` allocated for v1.0; `APMDNZ` reserved for dev/nightly |
+| License | Turning it off stops beaconing; turning it back on does not restart it (ADR-044) |
 | Manual beacon | One-tap via `BeaconFAB` while in `manual` mode |
 | Long-press cooldown | Cooldown guard on `BeaconFAB` to prevent accidental rapid send |
 | Status display | "Xm ago" since last beacon on FAB label |
