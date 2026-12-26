@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
 import 'package:meridian_aprs/core/packet/aprs_packet.dart';
+import 'package:meridian_aprs/core/packet/aprs_parser.dart';
 import 'package:meridian_aprs/core/packet/station.dart';
 import 'package:meridian_aprs/database/meridian_database.dart';
 import 'package:meridian_aprs/services/station_service.dart';
@@ -10,6 +11,24 @@ import 'package:meridian_aprs/ui/utils/wx_data.dart';
 
 import '../helpers/fake_meridian_connection.dart';
 import '../helpers/test_database.dart';
+
+class _CountingParser extends AprsParser {
+  int calls = 0;
+
+  @override
+  AprsPacket parse(
+    String line, {
+    required DateTime receivedAt,
+    PacketSource transportSource = PacketSource.aprsIs,
+  }) {
+    calls++;
+    return super.parse(
+      line,
+      transportSource: transportSource,
+      receivedAt: receivedAt,
+    );
+  }
+}
 
 void main() {
   late MeridianDatabase db;
@@ -324,12 +343,79 @@ void main() {
         stationDao: db.stationDao,
         packetDao: db.packetDao,
       );
-      // The watch-stream cache hydrates on first emission; await one stream
-      // tick so the snapshot is populated before reading.
+      // Fires once the stored history has loaded.
       await svc2.stationUpdates.first;
 
       expect(svc2.currentStations, contains('W1AW'));
       await svc2.stop();
+    });
+
+    test('position history survives a restart and keeps growing', () async {
+      await service.ingestLine('W1AW>APMDN0:!4903.50N/07201.75W>A');
+      await service.ingestLine('W1AW>APMDN0:!4904.50N/07201.75W>B');
+      await service.stop();
+
+      final svc2 = StationService(
+        stationDao: db.stationDao,
+        packetDao: db.packetDao,
+      );
+      // Queued behind the initial load, so it merges with the stored history.
+      await svc2.ingestLine('W1AW>APMDN0:!4905.50N/07201.75W>C');
+      expect(svc2.recentPackets, hasLength(3));
+      expect(svc2.recentPackets.first.rawLine, endsWith('C'));
+      expect(svc2.currentStations['W1AW']!.positionHistory, hasLength(2));
+      expect(await db.stationDao.getPositionHistory('W1AW'), hasLength(2));
+      await svc2.stop();
+    });
+
+    test(
+      'each packet is parsed once, however long the history (#140)',
+      () async {
+        for (var i = 0; i < 20; i++) {
+          await service.ingestLine('W${i}AW>APMDN0:!4903.50N/07201.75W>x');
+        }
+        await service.stop();
+
+        final parser = _CountingParser();
+        final svc2 = StationService(
+          stationDao: db.stationDao,
+          packetDao: db.packetDao,
+          parser: parser,
+        );
+        await svc2.stationUpdates.first;
+        expect(parser.calls, 20);
+        for (var i = 0; i < 10; i++) {
+          await svc2.ingestLine('K${i}AW>APMDN0:!4903.50N/07201.75W>x');
+        }
+        await pumpEventQueue();
+        expect(parser.calls, 30);
+        await svc2.stop();
+      },
+    );
+
+    test('shortening retention prunes the caches with the tables', () async {
+      SharedPreferences.setMockInitialValues({});
+      var now = DateTime.utc(2026);
+      final svc = StationService(
+        stationDao: db.stationDao,
+        packetDao: db.packetDao,
+        clock: () => now,
+      );
+      await svc.ingestLine('W1OLD>APMDN0:!4903.50N/07201.75W>x');
+      now = now.add(const Duration(days: 10));
+      await svc.ingestLine('W1NEW>APMDN0:!4903.50N/07201.75W>x');
+
+      await svc.setPacketHistoryDays(5);
+      await svc.setStationHistoryDays(5);
+      expect(svc.recentPackets.map((p) => p.source), ['W1NEW']);
+      expect(svc.currentStations.keys, ['W1NEW']);
+      expect(await db.packetDao.getRecent(), hasLength(1));
+      expect(await db.stationDao.getAllStations(), hasLength(1));
+
+      // A pruned station that is heard again starts afresh.
+      await svc.ingestLine('W1OLD>APMDN0:!4903.50N/07201.75W>x');
+      expect(svc.currentStations['W1OLD']!.positionHistory, isEmpty);
+      await svc.stop();
     });
 
     test('clearPacketLog wipes underlying drift rows', () async {
