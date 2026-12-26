@@ -140,6 +140,10 @@ class ClassicBtChannel(
         teardown(emitState = false, reason = null)
         emitState("connecting", null)
         val myEpoch = connectEpoch
+        // A replaced attempt must not report its failure against the new one.
+        fun fail(message: String) {
+            if (myEpoch == connectEpoch) emitState("error", message)
+        }
 
         Thread({
             // Discovery is heavy and slows/breaks an RFCOMM connect.
@@ -151,18 +155,18 @@ class ClassicBtChannel(
                 adapter.getRemoteDevice(address)
                     .createRfcommSocketToServiceRecord(SPP_UUID)
             } catch (e: Exception) {
-                emitState("error", e.message ?: "socket create failed")
+                fail(e.message ?: "socket create failed")
                 return@Thread
             }
             try {
                 sock.connect()
             } catch (e: IOException) {
                 try { sock.close() } catch (_: IOException) {}
-                emitState("error", e.message ?: "connect failed")
+                fail(e.message ?: "connect failed")
                 return@Thread
             } catch (e: SecurityException) {
                 try { sock.close() } catch (_: IOException) {}
-                emitState("error", "BLUETOOTH_CONNECT not granted")
+                fail("BLUETOOTH_CONNECT not granted")
                 return@Thread
             }
             // A teardown (or newer connect) happened while we blocked in
