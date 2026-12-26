@@ -66,9 +66,25 @@ class ClassicBtChannel(
     // output stream. Single-threaded → FIFO ordering.
     private val writeExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
+    private val methodChannel = MethodChannel(messenger, METHOD_CHANNEL)
+    private val eventChannel = EventChannel(messenger, EVENT_CHANNEL)
+
     init {
-        MethodChannel(messenger, METHOD_CHANNEL).setMethodCallHandler(this)
-        EventChannel(messenger, EVENT_CHANNEL).setStreamHandler(this)
+        methodChannel.setMethodCallHandler(this)
+        eventChannel.setStreamHandler(this)
+    }
+
+    /**
+     * Closes the connection when the engine goes away. The background service can
+     * keep the process alive after the app is swiped away, and a socket left open
+     * there makes the TNC refuse the next connection.
+     */
+    fun dispose() {
+        methodChannel.setMethodCallHandler(null)
+        eventChannel.setStreamHandler(null)
+        eventSink = null
+        teardown(emitState = false, reason = null)
+        writeExecutor.shutdown()
     }
 
     private fun adapter(): BluetoothAdapter? =
