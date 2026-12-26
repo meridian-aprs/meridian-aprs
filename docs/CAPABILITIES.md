@@ -114,7 +114,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | `notifyOtherSsids` | Default off (gated by `showOtherSsids`); controls cross-SSID notifications |
 | Addressee badge | Subdued chip on bubbles when `addressee ≠ currentStation` |
 | Conversation grouping | Threads with 2+ SSIDs of the same base callsign render under a non-collapsible group header with aggregated unread count |
-| Groups | `ALL` / `CQ` / `QST` seeded idempotently + custom; per-group `notify` / `matchMode` / `replyMode` (ADR-056) |
+| Groups | `ALL` / `CQ` / `QST` seeded idempotently + custom; per-group `notify` / `matchMode` / `replyMode` (ADR-056). A group message no connection took is kept, marked failed, and can be resent |
 | Bulletins | `BLN0`–`BLN9` general and `BLN*NAME` named; SQLite-backed receive store (ADR-067) with `(source, addressee)` upsert and retention sweeper |
 | Outgoing bulletins | Fixed-interval retransmission + initial pulse + max lifetime (ADR-057); main-isolate scheduler + parallel 30 s background-isolate timer, both reading/writing the shared SQLite DB so background transmissions no longer drift out of sync on resume (ADR-067 fixes ADR-057/061) |
 | Bulletin distance filter | Client-side haversine vs operator manual position; RF + named groups never distance-filtered |

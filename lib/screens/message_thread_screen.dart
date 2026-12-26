@@ -6,8 +6,6 @@
 library;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../core/callsign/callsign_utils.dart';
@@ -15,6 +13,7 @@ import '../services/message_service.dart';
 import '../services/notification_service.dart';
 import '../services/station_settings_service.dart';
 import '../ui/widgets/chat_bubble.dart';
+import '../ui/widgets/message_actions.dart';
 
 // ---------------------------------------------------------------------------
 // Thread display items (message bubbles interleaved with day dividers)
@@ -200,102 +199,6 @@ class _MessageBubble extends StatelessWidget {
     return dashIdx == -1 ? upper : upper.substring(dashIdx);
   }
 
-  Widget _statusIcon(BuildContext context, MessageStatus status, int retry) {
-    return switch (status) {
-      MessageStatus.pending => const Icon(Symbols.hourglass_empty, size: 14),
-      MessageStatus.acked => Icon(
-        Symbols.check_circle,
-        size: 14,
-        color: Colors.green.shade600,
-      ),
-      MessageStatus.retrying => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Symbols.refresh, size: 14, color: Colors.orange),
-          const SizedBox(width: 2),
-          Text(
-            '$retry/5',
-            style: const TextStyle(fontSize: 10, color: Colors.orange),
-          ),
-        ],
-      ),
-      MessageStatus.failed => const Icon(
-        Symbols.cancel,
-        size: 14,
-        color: Colors.red,
-      ),
-      MessageStatus.rejected => const Icon(
-        Symbols.block,
-        size: 14,
-        color: Colors.red,
-      ),
-      MessageStatus.cancelled => Icon(
-        Symbols.do_not_disturb_on,
-        size: 14,
-        color: Colors.grey.shade500,
-      ),
-    };
-  }
-
-  /// Shows a context menu anchored to [globalPosition] with actions relevant
-  /// to the current message status. No-ops for incoming messages or messages
-  /// in a terminal/unactionable state.
-  void _showContextMenu(BuildContext context, Offset globalPosition) {
-    if (!entry.isOutgoing) return;
-
-    final canCancel =
-        entry.status == MessageStatus.pending ||
-        entry.status == MessageStatus.retrying;
-    final canResend = entry.status == MessageStatus.failed;
-    if (!canCancel && !canResend) return;
-
-    // Deliver platform-standard long-press haptic feedback.
-    // On Android this maps to HapticFeedbackConstants.LONG_PRESS.
-    // On iOS this triggers the default UIFeedbackGenerator vibration.
-    // On desktop this is a no-op.
-    HapticFeedback.vibrate();
-
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final position = RelativeRect.fromRect(
-      globalPosition & Size.zero,
-      Offset.zero & overlay.size,
-    );
-
-    showMenu<String>(
-      context: context,
-      position: position,
-      items: [
-        if (canCancel)
-          const PopupMenuItem(
-            value: 'cancel',
-            child: ListTile(
-              leading: Icon(Symbols.cancel_schedule_send),
-              title: Text('Cancel'),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-        if (canResend)
-          const PopupMenuItem(
-            value: 'resend',
-            child: ListTile(
-              leading: Icon(Symbols.send),
-              title: Text('Resend'),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-      ],
-    ).then((action) {
-      if (!context.mounted) return;
-      final svc = context.read<MessageService>();
-      if (action == 'cancel') {
-        svc.cancelMessage(entry.localId, peerCallsign);
-      } else if (action == 'resend') {
-        svc.resendMessage(entry.localId, peerCallsign);
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final isOut = entry.isOutgoing;
@@ -307,7 +210,7 @@ class _MessageBubble extends StatelessWidget {
     if (!isOut && entry.isCrossSsid(myAddr)) {
       meta = _CrossSsidBadge(suffix: _ssidSuffix(entry.addressee!));
     } else if (isOut) {
-      meta = _statusIcon(context, entry.status, entry.retryCount);
+      meta = MessageStatusIcon(entry: entry);
     }
 
     final bubble = ChatBubble(
@@ -317,18 +220,24 @@ class _MessageBubble extends StatelessWidget {
       metaTrailing: meta,
     );
 
-    // Only outgoing messages in an actionable state get the context menu.
     final canCancel =
-        entry.status == MessageStatus.pending ||
-        entry.status == MessageStatus.retrying;
-    final canResend = entry.status == MessageStatus.failed;
-    if (!isOut || (!canCancel && !canResend)) return bubble;
-
-    return GestureDetector(
-      // Mobile: long press
-      onLongPressStart: (d) => _showContextMenu(context, d.globalPosition),
-      // Desktop: right click
-      onSecondaryTapUp: (d) => _showContextMenu(context, d.globalPosition),
+        isOut &&
+        (entry.status == MessageStatus.pending ||
+            entry.status == MessageStatus.retrying);
+    final canResend = isOut && entry.status == MessageStatus.failed;
+    return MessageActions(
+      onCancel: canCancel
+          ? () => context.read<MessageService>().cancelMessage(
+              entry.localId,
+              peerCallsign,
+            )
+          : null,
+      onResend: canResend
+          ? () => context.read<MessageService>().resendMessage(
+              entry.localId,
+              peerCallsign,
+            )
+          : null,
       child: bubble,
     );
   }
