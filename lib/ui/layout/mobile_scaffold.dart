@@ -209,6 +209,31 @@ class _MobileScaffoldState extends State<MobileScaffold> {
     });
   }
 
+  /// Shows [mapAppBar] on the map. The other tabs bring their own app bar, so
+  /// they get an empty one that fills the status bar area. Otherwise a banner
+  /// and the tab's app bar would both leave room for it.
+  PreferredSizeWidget _buildAppBar(AppBar mapAppBar) => PreferredSize(
+    preferredSize: _selectedIndex == 0 ? mapAppBar.preferredSize : Size.zero,
+    child: IndexedStack(
+      index: _selectedIndex,
+      children: [
+        if (_selectedIndex == 0) mapAppBar else const SizedBox.shrink(),
+        // One per tab, since each changes color when its own tab is scrolled.
+        // Hidden tabs report scrolling too, for example when resized.
+        for (var tab = 1; tab <= 4; tab++)
+          AppBar(
+            toolbarHeight: 0,
+            notificationPredicate: (notification) =>
+                defaultScrollNotificationPredicate(notification) &&
+                notification.context
+                        ?.findAncestorWidgetOfExactType<_Tab>()
+                        ?.index ==
+                    tab,
+          ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     // Only the aggregate status + isAnyConnected drive this scaffold's chrome
@@ -219,25 +244,27 @@ class _MobileScaffoldState extends State<MobileScaffold> {
           (r) => (r.aggregateStatus, r.isAnyConnected, r.isAnyTxRejected),
         );
     return Scaffold(
-      appBar: _selectedIndex == 0
-          ? AppBar(
-              title: const MeridianWordmark.horizontal(height: 40),
-              actions: [
-                MeridianStatusPill(
-                  status: status,
-                  label: _aggregateLabel(status),
-                  warning: txRejected ? 'Login failed' : null,
-                  onTap: _navigateToConnection,
-                ),
-                IconButton(
-                  icon: const Icon(Symbols.settings),
-                  tooltip: 'Settings',
-                  onPressed: widget.onNavigateToSettings,
-                ),
-                const SizedBox(width: 4),
-              ],
-            )
-          : null,
+      appBar: _buildAppBar(
+        AppBar(
+          // The map doesn't scroll, but the hidden tabs do.
+          notificationPredicate: (_) => false,
+          title: const MeridianWordmark.horizontal(height: 40),
+          actions: [
+            MeridianStatusPill(
+              status: status,
+              label: _aggregateLabel(status),
+              warning: txRejected ? 'Login failed' : null,
+              onTap: _navigateToConnection,
+            ),
+            IconButton(
+              icon: const Icon(Symbols.settings),
+              tooltip: 'Settings',
+              onPressed: widget.onNavigateToSettings,
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
+      ),
       bottomNavigationBar: Builder(
         builder: (context) {
           final unread = context.watch<MessageService>().totalUnread;
@@ -410,21 +437,35 @@ class _MobileScaffoldState extends State<MobileScaffold> {
           ),
 
           // Index 1 — Packet log.
-          PacketLogScreen(service: widget.service),
+          _Tab(index: 1, child: PacketLogScreen(service: widget.service)),
 
           // Index 2 — Station list.
-          StationListScreen(
-            service: widget.service,
-            onShowOnMap: _showStationOnMap,
+          _Tab(
+            index: 2,
+            child: StationListScreen(
+              service: widget.service,
+              onShowOnMap: _showStationOnMap,
+            ),
           ),
 
           // Index 3 — Messages.
-          const MessagesScreen(),
+          const _Tab(index: 3, child: MessagesScreen()),
 
           // Index 4 — Connection.
-          const ConnectionScreen(),
+          const _Tab(index: 4, child: ConnectionScreen()),
         ],
       ),
     );
   }
+}
+
+/// Marks which tab a scroll notification comes from.
+class _Tab extends StatelessWidget {
+  const _Tab({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
