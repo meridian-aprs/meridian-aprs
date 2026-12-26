@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/connection/aprs_is_connection.dart';
 import '../../../core/connection/connection_registry.dart';
 import '../../../services/station_settings_service.dart';
 import '../../../ui/widgets/callsign_field.dart';
+import '../../../ui/widgets/passcode_field.dart';
 
 /// Onboarding step 3 (licensed path only) — callsign, SSID, passcode.
 class CallsignPage extends StatefulWidget {
@@ -27,7 +27,6 @@ class _CallsignPageState extends State<CallsignPage> {
   final _passcodeController = TextEditingController();
   int _ssid = 0;
   bool _callsignValid = false;
-  bool _passcodeRevealed = false;
 
   @override
   void initState() {
@@ -195,29 +194,7 @@ class _CallsignPageState extends State<CallsignPage> {
                 },
               ),
               const SizedBox(height: 16),
-              TextFormField(
-                controller: _passcodeController,
-                keyboardType: TextInputType.number,
-                obscureText: !_passcodeRevealed,
-                decoration: InputDecoration(
-                  labelText: 'APRS-IS Passcode',
-                  hintText: 'APRS-IS passcode (optional)',
-                  border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(Symbols.lock),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _passcodeRevealed
-                          ? Symbols.visibility_off
-                          : Symbols.visibility,
-                    ),
-                    tooltip: _passcodeRevealed
-                        ? 'Hide passcode'
-                        : 'Show passcode',
-                    onPressed: () =>
-                        setState(() => _passcodeRevealed = !_passcodeRevealed),
-                  ),
-                ),
-              ),
+              PasscodeField(controller: _passcodeController),
               const SizedBox(height: 4),
               Text(
                 "Required for transmitting via APRS-IS. Leave blank if you "

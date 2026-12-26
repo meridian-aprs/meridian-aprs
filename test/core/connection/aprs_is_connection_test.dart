@@ -98,6 +98,49 @@ void main() {
     await conn.dispose();
   });
 
+  group('login verification (#143)', () {
+    void login({required bool licensed}) => conn.setCredentials(
+      ConnectionCredentials(
+        callsign: 'W1ABC',
+        ssid: 7,
+        passcode: '12345',
+        isLicensed: licensed,
+      ),
+    );
+
+    test('a rejected passcode is flagged until the next login', () async {
+      login(licensed: true);
+      await conn.connect();
+      expect(conn.isLoginVerified, isNull);
+      expect(conn.isTxRejected, isFalse);
+
+      await pumpEventQueue();
+      var notified = 0;
+      conn.addListener(() => notified++);
+      transport.pushLine('# logresp W1ABC-7 unverified, server T2TEST');
+      await pumpEventQueue();
+      expect(conn.isTxRejected, isTrue);
+      expect(notified, 1);
+
+      await conn.disconnect();
+      expect(conn.isTxRejected, isFalse);
+      await conn.connect();
+      transport.pushLine('# logresp W1ABC-7 verified, server T2TEST');
+      await pumpEventQueue();
+      expect(conn.isLoginVerified, isTrue);
+      expect(conn.isTxRejected, isFalse);
+    });
+
+    test('an unlicensed login is expected to be unverified', () async {
+      login(licensed: false);
+      await conn.connect();
+      transport.pushLine('# logresp N0CALL unverified, server T2TEST');
+      await pumpEventQueue();
+      expect(conn.isLoginVerified, isFalse);
+      expect(conn.isTxRejected, isFalse);
+    });
+  });
+
   test('id, displayName, type are correct', () {
     expect(conn.id, 'aprs_is');
     expect(conn.displayName, 'APRS-IS');

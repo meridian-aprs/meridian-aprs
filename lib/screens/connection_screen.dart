@@ -583,6 +583,7 @@ class _ActiveConnectionCard extends StatelessWidget {
                 ),
                 MeridianStatusPill(
                   status: displayStatus,
+                  warning: conn.isTxRejected ? 'Login failed' : null,
                   label: switch (status) {
                     ConnectionStatus.connected => 'Connected',
                     ConnectionStatus.connecting => 'Connecting\u2026',
@@ -602,6 +603,11 @@ class _ActiveConnectionCard extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            if (conn.isTxRejected) ...[
+              const SizedBox(height: 8),
+              const _LoginRejectedNotice(),
+              const SizedBox(height: 8),
+            ],
             const SizedBox(height: 2),
             Text(
               _formatCount(packetCount),
@@ -637,6 +643,29 @@ class _ActiveConnectionCard extends StatelessWidget {
 // =============================================================================
 // Small shared widgets
 // =============================================================================
+
+class _LoginRejectedNotice extends StatelessWidget {
+  const _LoginRejectedNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Symbols.warning, size: 18, color: MeridianColors.warning),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'The server did not accept your passcode, so it is ignoring '
+            'everything you send. Check your callsign and passcode in '
+            'Settings → My Station, then disconnect and reconnect.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class _TxBadge extends StatelessWidget {
   @override

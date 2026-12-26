@@ -35,12 +35,14 @@ class AprsIsConnection extends MeridianConnection {
     // that ConnectionRegistry (and all UI widgets watching it) rebuild whenever
     // the socket connects, disconnects, or drops unexpectedly.
     _stateSub = _transport.connectionState.listen(_onTransportState);
+    _loginSub = _transport.lines.listen(_onLine);
   }
 
   final AprsIsTransport _transport;
   final Clock _clock;
   ConnectionCredentials? _credentials;
   StreamSubscription<ConnectionStatus>? _stateSub;
+  StreamSubscription<String>? _loginSub;
 
   static final _kBeaconingKey = ConnectionType.aprsIs.beaconingPrefsKey;
   static const _kAutoConnectKey = 'aprs_is_auto_connect';
@@ -139,6 +141,28 @@ class AprsIsConnection extends MeridianConnection {
   @override
   bool get isConnected =>
       _transport.currentStatus == ConnectionStatus.connected;
+
+  /// The server's answer to our login on this connection: whether it accepted
+  /// the passcode. Null until it answers.
+  bool? get isLoginVerified => _loginVerified;
+  bool? _loginVerified;
+
+  /// An unverified login can only receive; the server silently drops the rest.
+  /// Unlicensed users log in that way on purpose (ADR-045).
+  @override
+  bool get isTxRejected =>
+      isConnected &&
+      _loginVerified == false &&
+      (_credentials?.isLicensed ?? false);
+
+  static final _logresp = RegExp(r'^# logresp \S+ (verified|unverified)\b');
+
+  void _onLine(String line) {
+    final verified = _logresp.firstMatch(line)?.group(1);
+    if (verified == null) return;
+    _loginVerified = verified == 'verified';
+    notifyListeners();
+  }
 
   // ---------------------------------------------------------------------------
   // MeridianConnection — beaconing
@@ -243,6 +267,7 @@ class AprsIsConnection extends MeridianConnection {
   }
 
   void _onTransportState(ConnectionStatus s) {
+    if (s != ConnectionStatus.connected) _loginVerified = null;
     if (s == ConnectionStatus.connected) {
       _recovering = false;
       _connectedAt = _clock();
@@ -347,6 +372,7 @@ class AprsIsConnection extends MeridianConnection {
     _disposed = true;
     _stopRetrying();
     await _stateSub?.cancel();
+    await _loginSub?.cancel();
     await _transport.dispose();
     super.dispose();
   }

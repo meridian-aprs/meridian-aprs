@@ -14,11 +14,16 @@ class MeridianStatusPill extends StatefulWidget {
     super.key,
     required this.status,
     required this.label,
+    this.warning,
     this.onTap,
   });
 
   final ConnectionStatus status;
   final String label;
+
+  /// Shown in place of [label], with a warning dot, when connected but not
+  /// fully working.
+  final String? warning;
   final VoidCallback? onTap;
 
   @override
@@ -78,6 +83,7 @@ class _MeridianStatusPillState extends State<MeridianStatusPill>
   };
 
   Color _dotColor() {
+    if (widget.warning != null) return MeridianColors.warning;
     switch (widget.status) {
       case ConnectionStatus.connected:
         return MeridianColors.signal;
@@ -106,7 +112,8 @@ class _MeridianStatusPillState extends State<MeridianStatusPill>
 
     return Semantics(
       label:
-          'Connection status: ${widget.label} — ${_stateLabel(widget.status)}',
+          'Connection status: ${widget.warning ?? widget.label} — '
+          '${_stateLabel(widget.status)}',
       button: widget.onTap != null,
       child: InkWell(
         onTap: widget.onTap,
@@ -120,7 +127,7 @@ class _MeridianStatusPillState extends State<MeridianStatusPill>
               dot,
               const SizedBox(width: 6),
               Text(
-                widget.label,
+                widget.warning ?? widget.label,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurface,
                   fontWeight: FontWeight.w600,

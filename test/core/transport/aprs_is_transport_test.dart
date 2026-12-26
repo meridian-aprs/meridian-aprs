@@ -79,7 +79,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 50));
         await sub.cancel();
 
-        expect(stateChanges, contains(ConnectionStatus.disconnected));
+        expect(stateChanges, [ConnectionStatus.disconnected]);
         expect(transport.currentStatus, ConnectionStatus.disconnected);
         expect(transport.debugReadWatchdogActive, isFalse);
       },

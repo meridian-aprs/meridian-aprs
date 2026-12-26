@@ -8,6 +8,7 @@ import '../../../services/station_settings_service.dart';
 import '../../../ui/utils/platform_route.dart';
 import '../../../ui/widgets/aprs_symbol_widget.dart';
 import '../../../ui/widgets/callsign_field.dart';
+import '../../../ui/widgets/passcode_field.dart';
 import '../../../ui/widgets/symbol_picker_dialog.dart';
 import '../../location_picker_screen.dart';
 import '../widgets/section_header.dart';
@@ -21,18 +22,22 @@ class MyStationSettingsContent extends StatefulWidget {
 }
 
 class _MyStationSettingsContentState extends State<MyStationSettingsContent> {
+  late final StationSettingsService _station;
   late final TextEditingController _callsignCtrl;
+  late final TextEditingController _passcodeCtrl;
   late final TextEditingController _commentCtrl;
   late final TextEditingController _latCtrl;
   late final TextEditingController _lonCtrl;
   late final FocusNode _callsignFocus;
+  late final FocusNode _passcodeFocus;
   late final FocusNode _commentFocus;
 
   @override
   void initState() {
     super.initState();
-    final s = context.read<StationSettingsService>();
+    final s = _station = context.read<StationSettingsService>();
     _callsignCtrl = TextEditingController(text: s.callsign);
+    _passcodeCtrl = TextEditingController(text: s.passcode);
     _commentCtrl = TextEditingController(text: s.comment);
     _latCtrl = TextEditingController(
       text: s.manualLat != null ? s.manualLat!.toStringAsFixed(6) : '',
@@ -48,6 +53,12 @@ class _MyStationSettingsContentState extends State<MyStationSettingsContent> {
           );
         }
       });
+    _passcodeFocus = FocusNode()
+      ..addListener(() {
+        if (!_passcodeFocus.hasFocus) {
+          _station.setPasscode(_passcodeCtrl.text.trim());
+        }
+      });
     _commentFocus = FocusNode()
       ..addListener(() {
         if (!_commentFocus.hasFocus) {
@@ -58,7 +69,13 @@ class _MyStationSettingsContentState extends State<MyStationSettingsContent> {
 
   @override
   void dispose() {
+    // Leaving the screen doesn't take the focus first. Saving notifies
+    // listeners, which isn't allowed while the screen is being torn down.
+    final passcode = _passcodeCtrl.text.trim();
+    Future.microtask(() => _station.setPasscode(passcode));
     _callsignCtrl.dispose();
+    _passcodeCtrl.dispose();
+    _passcodeFocus.dispose();
     _commentCtrl.dispose();
     _latCtrl.dispose();
     _lonCtrl.dispose();
@@ -157,6 +174,20 @@ class _MyStationSettingsContentState extends State<MyStationSettingsContent> {
                 fontWeight: FontWeight.w600,
                 color: Theme.of(context).colorScheme.primary,
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: PasscodeField(
+              controller: _passcodeCtrl,
+              focusNode: _passcodeFocus,
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              'Needed to send through APRS-IS. A change applies the next time '
+              'APRS-IS connects.',
             ),
           ),
           // Symbol, comment, and position source only matter for outgoing
