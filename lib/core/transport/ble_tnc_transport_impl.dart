@@ -248,6 +248,9 @@ class BleTncTransport extends KissTncTransport {
   /// Pair before using the device, even if its family doesn't call for it.
   final bool _requirePairing;
 
+  /// Whether the device has confirmed a write, so it needs no pairing.
+  bool _writeConfirmed = false;
+
   /// The active GATT profile, resolved either from [_hintedFamily] or by
   /// scanning the post-discovery service list. Null until [connect] succeeds
   /// far enough to pick one. Exposed as [activeFamily] for diagnostics.
@@ -645,7 +648,13 @@ class BleTncTransport extends KissTncTransport {
           withResponse: true,
         );
         offset = end;
+        _writeConfirmed = true;
       }
+    } catch (e) {
+      if (!_writeConfirmed && await _isKnownUnpaired()) {
+        throw BlePairingNeededException(e);
+      }
+      rethrow;
     } finally {
       // Always reschedule the keepalive — even on write failure — so the
       // timer isn't left permanently cancelled if the caller catches the error
@@ -681,6 +690,15 @@ class BleTncTransport extends KissTncTransport {
       }
     }
     return null;
+  }
+
+  Future<bool> _isKnownUnpaired() async {
+    if (!_adapter.reportsPairing) return false;
+    try {
+      return !await _adapter.isPaired();
+    } catch (_) {
+      return false;
+    }
   }
 
   void _onBleChunk(Uint8List chunk) {
