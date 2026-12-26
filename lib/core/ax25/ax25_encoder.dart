@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'ax25_frame.dart';
 import '../packet/aprs_identity.dart';
+import '../packet/aprs_text.dart';
 
 /// Encodes AX.25 UI frames to byte arrays.
 ///
@@ -34,12 +35,20 @@ class Ax25Encoder {
   /// [infoField] is the raw APRS info string (everything after the `:`
   /// separator in an APRS-IS line, i.e. the DTI + data body).
   /// [digipeaterAliases] defaults to `['WIDE1-1', 'WIDE2-1']`.
+  ///
+  /// Throws [ArgumentError] when a callsign or alias isn't ASCII: an address
+  /// has 7 bits per character, so it would go out as a different one.
   static Ax25Frame buildAprsFrame({
     required String sourceCallsign,
     required int sourceSsid,
     required String infoField,
     List<String> digipeaterAliases = const ['WIDE1-1', 'WIDE2-1'],
   }) {
+    for (final address in [sourceCallsign, ...digipeaterAliases]) {
+      if (address.codeUnits.any((c) => c > 0x7F)) {
+        throw ArgumentError.value(address, 'address', 'must be ASCII');
+      }
+    }
     final digipeaters = digipeaterAliases.map((alias) {
       final parts = alias.split('-');
       final cs = parts[0];
@@ -56,7 +65,7 @@ class Ax25Encoder {
       digipeaters: digipeaters,
       control: 0x03, // UI frame
       pid: 0xF0, // No layer 3
-      info: infoField.codeUnits,
+      info: encodeAprsText(infoField),
     );
   }
 

@@ -22,7 +22,7 @@ class OutgoingBulletin {
   /// Full wire addressee, e.g. `BLN0`, `BLN1WX`.
   final String addressee;
 
-  /// Up to 67 chars.
+  /// Up to 67 bytes of UTF-8.
   final String body;
 
   /// 0 = one-shot (sent once then sits idle until expiry). Otherwise the

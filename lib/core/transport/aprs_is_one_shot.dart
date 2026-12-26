@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
+
+import '../packet/aprs_text.dart';
 
 /// Opens a short-lived APRS-IS connection, logs in, transmits [line] and
 /// closes.
@@ -31,8 +32,7 @@ Future<void> sendAprsIsOneShot({
   // connection, and a reset can discard the packet before the server reads it.
   final sub = socket
       .cast<List<int>>()
-      .transform(const Utf8Decoder(allowMalformed: true))
-      .transform(const LineSplitter())
+      .transform(aprsLineDecoder())
       .listen(
         (l) {
           if (!logresp.isCompleted && l.startsWith('# logresp')) {

@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:meridian_aprs/core/ax25/ax25_encoder.dart';
+import 'package:meridian_aprs/core/packet/aprs_packet.dart';
+import 'package:meridian_aprs/core/packet/aprs_parser.dart';
 import 'package:meridian_aprs/core/ax25/ax25_parser.dart';
 
 void main() {
@@ -190,6 +192,46 @@ void main() {
         equals(0),
         reason: 'Digipeater 1 H-bit (bit 7) must be 0 on a new frame',
       );
+    });
+  });
+
+  group('text encoding (#142)', () {
+    test('text survives the trip over RF', () {
+      for (final text in [
+        'plain',
+        'caf\u00E9',
+        'ok \u2705 \u{1F468}\u200D\u{1F469}',
+      ]) {
+        final bytes = Ax25Encoder.encodeUiFrame(
+          Ax25Encoder.buildAprsFrame(
+            sourceCallsign: 'W1AW',
+            sourceSsid: 9,
+            infoField: ':W2AW     :$text{1',
+          ),
+        );
+        final packet = AprsParser().parseFrame(
+          bytes,
+          receivedAt: DateTime.utc(2026),
+        );
+        expect((packet as MessagePacket).message, text);
+      }
+    });
+
+    test('a callsign or alias that is not ASCII is refused', () {
+      for (final (call, alias) in [
+        ('W1\u00C9', 'WIDE1-1'),
+        ('W1AW', 'W\u00CFDE'),
+      ]) {
+        expect(
+          () => Ax25Encoder.buildAprsFrame(
+            sourceCallsign: call,
+            sourceSsid: 0,
+            infoField: '>x',
+            digipeaterAliases: [alias],
+          ),
+          throwsArgumentError,
+        );
+      }
     });
   });
 }

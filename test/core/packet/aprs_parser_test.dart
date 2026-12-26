@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:meridian_aprs/core/packet/aprs_packet.dart';
@@ -1155,6 +1156,24 @@ void main() {
       final mp = packet as MessagePacket;
       expect(mp.isAck, isTrue);
       expect(mp.messageId, equals('003'));
+    });
+
+    test('text is read as UTF-8, else as Latin-1 (#142)', () {
+      for (final (name, encode) in [
+        ('UTF-8', utf8.encode),
+        ('Latin-1', latin1.encode),
+      ]) {
+        final packet = parser.parseFrame(
+          _buildAprsFrame(
+            dst: 'APRS',
+            src: 'W1AW',
+            info: encode(':KM4TJO-4 :caf\u00E9{005'),
+          ),
+          receivedAt: kTestReceivedAt,
+        );
+        expect((packet as MessagePacket).message, 'caf\u00E9', reason: name);
+        expect(packet.messageId, '005', reason: name);
+      }
     });
 
     test('message info field with trailing \\r yields correct messageId', () {

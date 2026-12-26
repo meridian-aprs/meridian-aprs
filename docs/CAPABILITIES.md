@@ -121,7 +121,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | APRS-IS group filter | `g/BLN0..9` always; `g/BLN*NAME` per enabled subscription; own callsign (any SSID) and enabled message groups from any distance (ADR-058); rebuilt on change |
 | Matcher precedence | Bulletin → Direct → Group (ADR-055) — load-bearing for ACK correctness |
 | Messaging tabs | Direct / Groups / Bulletins via platform-adaptive segmented control (ADR-059) |
-| Compose | 67-character body cap; CallsignField with regex validation |
+| Compose | 67-byte body cap (an accented letter counts as two, an emoji as four or more; ADR-077); CallsignField with regex validation |
 | TX gating | Hard-blocked when `isLicensed == false`; APRS-IS uses `N0CALL/-1` silently for unlicensed users |
 
 ---

@@ -2264,3 +2264,36 @@ service stopped too, because a foreground `disconnected` status is read as the u
 
 - Reconnect now also works on iOS and desktop.
 - A link that dies without the OS reporting it is still noticed only by the 120 s read watchdog.
+
+---
+
+## ADR-077: APRS text is UTF-8, with Latin-1 as the receive fallback
+
+**Date:** 2026-12-26
+**Status:** Accepted
+**Milestone:** v0.22 — Polish & A11y (#142)
+
+### Context
+
+APRS 1.0.1 specifies ASCII. In practice stations send UTF-8 or, from older software, Latin-1, and nothing in
+a packet says which. Meridian used UTF-8 on APRS-IS, read RF as Latin-1, and sent RF by cutting UTF-16 code
+units down to one byte. The same message read differently depending on how it arrived, and emoji sent over RF
+were garbage.
+
+### Decision
+
+- Send UTF-8 on every transport.
+- Read bytes as UTF-8, and as Latin-1 if they aren't valid UTF-8. APRS-IS does this per line, so one packet
+  doesn't affect the next. Latin-1 text that happens to be valid UTF-8 is rare enough to accept.
+- `lib/core/packet/aprs_text.dart` is the only place that converts between bytes and text.
+- The 67-character limit on messages and bulletins counts UTF-8 bytes, which is what goes on the air.
+- The AX.25 encoder refuses callsigns and path aliases that aren't ASCII.
+
+Limiting the compose fields to ASCII was rejected: it would be safest for older radios, but would stop people
+from writing in their own language.
+
+### Consequences
+
+- Radios that only know ASCII or Latin-1 show accented letters and emoji as odd characters.
+- Packets already stored keep the text they were decoded with.
+- A reply typed into a notification isn't limited in length, as before.

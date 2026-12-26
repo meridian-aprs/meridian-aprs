@@ -54,7 +54,7 @@ void main() {
     await until(() => accepted.length == 1);
     accepted[0].add([0x41, 0xFF, 0x0D, 0x0A, 0x42, 0x0D, 0x0A]);
     await until(() => lines.length == 2);
-    expect(lines, ['A\uFFFD', 'B']);
+    expect(lines, ['A\u00FF', 'B']); // Read as Latin-1 (#142).
     expect(transport.currentStatus, ConnectionStatus.connected);
   });
 
