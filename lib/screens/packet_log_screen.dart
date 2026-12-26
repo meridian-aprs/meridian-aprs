@@ -28,14 +28,21 @@ enum _PacketFilter {
 /// Receives [StationService] from the caller so it shares the same live
 /// connection — no second TCP session is opened.
 class PacketLogScreen extends StatelessWidget {
-  const PacketLogScreen({super.key, required this.service});
+  const PacketLogScreen({
+    super.key,
+    required this.service,
+    this.appBarActions = const [],
+  });
 
   final StationService service;
+
+  /// Added at the end of the app bar, for a layout without one of its own.
+  final List<Widget> appBarActions;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Packet Log')),
+      appBar: AppBar(title: const Text('Packet Log'), actions: appBarActions),
       body: PacketLogBody(service: service),
     );
   }

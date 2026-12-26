@@ -216,7 +216,7 @@ Three-tier platform-adaptive theme system.
 - **Brand assets** auto-switch light / dark variant based on brightness (`MeridianIcon`, `MeridianWordmark`)
 - **Wordmark** has horizontal and stacked layouts; mono variants explicit / fixed
 - **Responsive layout** at 600 px and 1024 px breakpoints — `MobileScaffold`, `TabletScaffold`, `DesktopScaffold` (ADR-011)
-- **Bottom-sheet patterns** via `MeridianBottomSheet`; status pill via `MeridianStatusPill`
+- **Bottom-sheet patterns** via `MeridianBottomSheet`; status pill via `MeridianStatusPill`, on every phone tab with the Settings button (on Connection, only the button)
 - **Adaptive widgets** — `Switch.adaptive`, `CircularProgressIndicator.adaptive`; full audit pending (v0.22 #62)
 - **iOS routing** — `buildPlatformRoute<T>()` switches `CupertinoPageRoute` vs `MaterialPageRoute` (ADR-028)
 

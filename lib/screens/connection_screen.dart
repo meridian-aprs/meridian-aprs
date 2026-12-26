@@ -31,9 +31,12 @@ import '../ui/widgets/serial_connection_form.dart';
 /// followed by a platform-adaptive segmented control built from
 /// [ConnectionRegistry.available] and the corresponding connection form.
 ///
-/// All services are read from the [Provider] tree — no constructor params.
+/// All services are read from the [Provider] tree.
 class ConnectionScreen extends StatefulWidget {
-  const ConnectionScreen({super.key});
+  const ConnectionScreen({super.key, this.appBarActions = const []});
+
+  /// Added at the end of the app bar, for a layout without one of its own.
+  final List<Widget> appBarActions;
 
   @override
   State<ConnectionScreen> createState() => _ConnectionScreenState();
@@ -132,7 +135,10 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Connection')),
+      appBar: AppBar(
+        title: const Text('Connection'),
+        actions: widget.appBarActions,
+      ),
       body: SingleChildScrollView(
         controller: _scrollController,
         padding: const EdgeInsets.only(bottom: 32),
