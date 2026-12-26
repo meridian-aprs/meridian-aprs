@@ -374,7 +374,8 @@ class MessageService extends ChangeNotifier {
   /// Send a group message to [groupName]. Group messages are never ACKed
   /// (ADR-055) — no retry scheduler, no wire ID. The outgoing entry is
   /// appended to the group's conversation thread so the user sees it echoed
-  /// in the channel view (spec §6.6).
+  /// in the channel view (spec §6.6). It ends up [MessageStatus.acked] once a
+  /// connection takes it, else [MessageStatus.failed] and can be resent.
   ///
   /// [rfPath] overrides the default digipeater path for RF dispatch; null
   /// uses the encoder's hardcoded default. Callers (the group compose bar)
@@ -388,34 +389,41 @@ class MessageService extends ChangeNotifier {
     final normalized = groupName.trim().toUpperCase();
     if (normalized.isEmpty) return;
 
-    final line = AprsEncoder.encodeGroupMessage(
-      fromCallsign: _settings.callsign.isEmpty ? 'NOCALL' : _settings.callsign,
-      fromSsid: _settings.ssid,
-      groupName: normalized,
-      body: text,
-    );
-    await _tx.sendLine(line, digipeaterPath: rfPath);
-
-    // Own-SSID echo — append to group conversation so the operator sees
-    // their own send in the channel view. No wireId, no retry loop.
-    final localId =
-        'group_${normalized}_'
-        '${_clock().millisecondsSinceEpoch}';
     final entry = MessageEntry(
-      localId: localId,
+      localId: 'group_${normalized}_${_clock().millisecondsSinceEpoch}',
       wireId: null,
       text: text,
       timestamp: _clock(),
       isOutgoing: true,
       category: MessageCategory.group,
       groupName: normalized,
-      status: MessageStatus.acked, // groups have no ACK; mark as "delivered".
     );
     final conv = _getOrCreateConversation(_groupConvKey(normalized));
     conv.messages.add(entry);
     conv.lastActivity = entry.timestamp;
     notifyListeners();
+
+    await _transmitGroupEntry(entry, rfPath);
     await _persistNewEntry(conv, entry);
+  }
+
+  /// Re-send a group message that has reached [MessageStatus.failed].
+  Future<void> resendGroupMessage(
+    String localId,
+    String groupName, {
+    List<String>? rfPath,
+  }) async {
+    final conv = conversationForGroup(groupName);
+    if (conv == null) return;
+    for (final entry in conv.messages) {
+      if (entry.localId == localId && entry.status == MessageStatus.failed) {
+        entry.status = MessageStatus.pending;
+        notifyListeners();
+        await _transmitGroupEntry(entry, rfPath);
+        await _persistStatus(entry);
+        break;
+      }
+    }
   }
 
   /// Send a message to [toCallsign].
@@ -863,7 +871,35 @@ class MessageService extends ChangeNotifier {
       text: entry.text,
       messageId: wireId,
     );
-    if (await _tx.sendLine(line)) entry.lastSendSeq = seq;
+    if (await _trySend(line)) entry.lastSendSeq = seq;
+  }
+
+  Future<void> _transmitGroupEntry(
+    MessageEntry entry,
+    List<String>? rfPath,
+  ) async {
+    final line = AprsEncoder.encodeGroupMessage(
+      fromCallsign: _settings.callsign.isEmpty ? 'NOCALL' : _settings.callsign,
+      fromSsid: _settings.ssid,
+      groupName: entry.groupName!,
+      body: entry.text,
+    );
+    // Groups have no ACK, so being sent is as far as the status can go.
+    entry.status = await _trySend(line, rfPath: rfPath)
+        ? MessageStatus.acked
+        : MessageStatus.failed;
+    notifyListeners();
+  }
+
+  /// Whether a connection took [line]. A connection that drops mid-send throws;
+  /// callers must still save the message and keep its retries going.
+  Future<bool> _trySend(String line, {List<String>? rfPath}) async {
+    try {
+      return await _tx.sendLine(line, digipeaterPath: rfPath);
+    } catch (e) {
+      debugPrint('MessageService: send failed: $e');
+      return false;
+    }
   }
 
   Future<void> _transmitAck(String toCallsign, String wireId) async {
@@ -873,7 +909,7 @@ class MessageService extends ChangeNotifier {
       toCallsign: toCallsign,
       messageId: wireId,
     );
-    await _tx.sendLine(line);
+    await _trySend(line);
   }
 
   // ---------------------------------------------------------------------------

@@ -24,6 +24,7 @@ import '../services/messaging_settings_service.dart';
 import '../services/station_settings_service.dart';
 import '../ui/utils/platform_route.dart';
 import '../ui/widgets/chat_bubble.dart';
+import '../ui/widgets/message_actions.dart';
 import 'message_thread_screen.dart';
 
 class GroupChannelScreen extends StatefulWidget {
@@ -112,7 +113,10 @@ class _GroupChannelScreenState extends State<GroupChannelScreen> {
                       horizontal: 8,
                     ),
                     itemCount: entries.length,
-                    itemBuilder: (_, i) => _GroupBubble(entry: entries[i]),
+                    itemBuilder: (_, i) => _GroupBubble(
+                      entry: entries[i],
+                      onResend: isLicensed ? () => _resend(entries[i]) : null,
+                    ),
                   ),
           ),
           if (!isLicensed)
@@ -133,16 +137,21 @@ class _GroupChannelScreenState extends State<GroupChannelScreen> {
 
   // --- Send paths -----------------------------------------------------------
 
-  void _sendToGroup(String text) async {
-    final messaging = context.read<MessagingSettingsService>();
-    final messages = context.read<MessageService>();
-    final rfPath = messaging.effectiveGroupMessagePath
-        .split(',')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList(growable: false);
-    await messages.sendGroupMessage(widget.groupName, text, rfPath: rfPath);
-  }
+  List<String> get _rfPath => context
+      .read<MessagingSettingsService>()
+      .effectiveGroupMessagePath
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList(growable: false);
+
+  void _sendToGroup(String text) => context
+      .read<MessageService>()
+      .sendGroupMessage(widget.groupName, text, rfPath: _rfPath);
+
+  void _resend(MessageEntry entry) => context
+      .read<MessageService>()
+      .resendGroupMessage(entry.localId, widget.groupName, rfPath: _rfPath);
 
   void _sendToSender(String text, String toCallsign) async {
     // Reply-to-sender always routes through the direct-message path so the
@@ -163,8 +172,9 @@ class _GroupChannelScreenState extends State<GroupChannelScreen> {
 // ---------------------------------------------------------------------------
 
 class _GroupBubble extends StatelessWidget {
-  const _GroupBubble({required this.entry});
+  const _GroupBubble({required this.entry, required this.onResend});
   final MessageEntry entry;
+  final VoidCallback? onResend;
 
   @override
   Widget build(BuildContext context) {
@@ -172,11 +182,18 @@ class _GroupBubble extends StatelessWidget {
     // right-aligned, so adding "You" is redundant and clutters the frame
     // (matches direct-message thread convention).
     final topLine = entry.isOutgoing ? null : entry.fromCallsign;
-    return ChatBubble(
-      text: entry.text,
-      timestamp: entry.timestamp,
-      isOutgoing: entry.isOutgoing,
-      topLine: topLine,
+    final failed = entry.isOutgoing && entry.status == MessageStatus.failed;
+    // No icon once sent: a group has no ACK, so a tick would claim too much.
+    final showStatus = entry.isOutgoing && entry.status != MessageStatus.acked;
+    return MessageActions(
+      onResend: failed ? onResend : null,
+      child: ChatBubble(
+        text: entry.text,
+        timestamp: entry.timestamp,
+        isOutgoing: entry.isOutgoing,
+        topLine: topLine,
+        metaTrailing: showStatus ? MessageStatusIcon(entry: entry) : null,
+      ),
     );
   }
 }

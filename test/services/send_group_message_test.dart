@@ -31,12 +31,17 @@ class _CapturingTxService extends TxService {
   _CapturingTxService(super.registry, super.settings, this.sends);
   final List<_SendCapture> sends;
 
+  /// Null: send works. False: nothing connected. True: the connection drops.
+  bool? failByThrowing;
+
   @override
   Future<bool> sendLine(
     String aprsLine, {
     ConnectionType? forceVia,
     List<String>? digipeaterPath,
   }) async {
+    if (failByThrowing == true) throw StateError('dropped mid-send');
+    if (failByThrowing == false) return false;
     sends.add(_SendCapture(aprsLine, digipeaterPath, forceVia));
     return true;
   }
@@ -44,7 +49,16 @@ class _CapturingTxService extends TxService {
 
 Future<MessageService> _buildService({
   required List<_SendCapture> sends,
-}) async {
+}) async => (await _build(sends)).service;
+
+Future<
+  ({
+    MessageService service,
+    _CapturingTxService tx,
+    Future<MessageService> Function() restart,
+  })
+>
+_build(List<_SendCapture> sends) async {
   SharedPreferences.setMockInitialValues({
     'user_callsign': 'W1ABC',
     'user_ssid': 7,
@@ -79,13 +93,22 @@ Future<MessageService> _buildService({
     await db.close();
   });
 
-  return MessageService(
+  MessageService create() => MessageService(
     settings,
     tx,
     stationService,
     groupSubscriptions: groups,
     bulletins: bulletins,
     messageDao: db.messageDao,
+  );
+  return (
+    service: create(),
+    tx: tx,
+    restart: () async {
+      final service = create();
+      await service.loadHistory();
+      return service;
+    },
   );
 }
 
@@ -153,5 +176,58 @@ void main() {
     final service = await _buildService(sends: sends);
     await service.sendGroupMessage('cq', 'x');
     expect(sends.first.line, contains('::CQ       :x'));
+  });
+
+  for (final throws in [true, false]) {
+    final how = throws ? 'the connection drops mid-send' : 'nothing takes it';
+
+    test('a group message is kept as failed when $how (#159)', () async {
+      final f = await _build([]);
+      f.tx.failByThrowing = throws;
+      await f.service.sendGroupMessage('CQ', 'hello');
+
+      final entry = f.service.conversationForGroup('CQ')!.messages.single;
+      expect(entry.status, MessageStatus.failed);
+
+      final reloaded = (await f.restart()).conversationForGroup('CQ')!;
+      expect(reloaded.messages.single.text, 'hello');
+      expect(reloaded.messages.single.status, MessageStatus.failed);
+    });
+
+    test('a direct message is kept for retry when $how (#159)', () async {
+      final f = await _build([]);
+      addTearDown(f.service.dispose);
+      f.tx.failByThrowing = throws;
+      await f.service.sendMessage('K9XYZ', 'hello');
+
+      final entry = f.service.conversationWith('K9XYZ')!.messages.single;
+      expect(entry.status, MessageStatus.pending);
+      final reloaded = (await f.restart()).conversationWith('K9XYZ')!;
+      expect(reloaded.messages.single.text, 'hello');
+    });
+  }
+
+  test('a failed group message can be resent, once', () async {
+    final sends = <_SendCapture>[];
+    final f = await _build(sends);
+    f.tx.failByThrowing = true;
+    await f.service.sendGroupMessage('CQ', 'hello');
+    final entry = f.service.conversationForGroup('CQ')!.messages.single;
+
+    // Still down: stays failed.
+    await f.service.resendGroupMessage(entry.localId, 'CQ');
+    expect(entry.status, MessageStatus.failed);
+
+    f.tx.failByThrowing = null;
+    await Future.wait([
+      f.service.resendGroupMessage(entry.localId, 'cq', rfPath: ['WIDE1-1']),
+      f.service.resendGroupMessage(entry.localId, 'cq', rfPath: ['WIDE1-1']),
+    ]);
+    expect(entry.status, MessageStatus.acked);
+    expect(sends.single.line, contains('::CQ       :hello'));
+    expect(sends.single.digipeaterPath, ['WIDE1-1']);
+
+    final reloaded = (await f.restart()).conversationForGroup('CQ')!;
+    expect(reloaded.messages.single.status, MessageStatus.acked);
   });
 }

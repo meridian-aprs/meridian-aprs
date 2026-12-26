@@ -3,7 +3,7 @@
 /// identical across both surfaces; per-surface extras ride in optional slots:
 ///
 ///   - [topLine]      — sender attribution (group channels only).
-///   - [metaTrailing] — status icon, cross-SSID badge, etc. (direct only).
+///   - [metaTrailing] — status icon, cross-SSID badge, etc.
 ///
 /// Does NOT own gesture handling. Callers wrap in a [GestureDetector] or
 /// similar when they need long-press/right-click menus (direct context menu).
