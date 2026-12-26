@@ -122,7 +122,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Matcher precedence | Bulletin → Direct → Group (ADR-055) — load-bearing for ACK correctness |
 | Messaging tabs | Direct / Groups / Bulletins via platform-adaptive segmented control (ADR-059) |
 | Compose | 67-character body cap; CallsignField with regex validation |
-| TX gating | Hard-blocked when `isLicensed == false`; APRS-IS uses `N0CALL/-1` silently for unlicensed users |
+| TX gating | Hard-blocked when `isLicensed == false`; turning the license off also stops beaconing, which must be started again by hand; APRS-IS uses `N0CALL/-1` silently for unlicensed users |
 
 ---
 

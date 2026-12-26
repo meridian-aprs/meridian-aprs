@@ -777,7 +777,7 @@ void main() {
   // ---------------------------------------------------------------------------
   group('BeaconingService — startBeaconing refreshes lastBeaconAt', () {
     test('startBeaconing overwrites a stale _lastBeaconAt (Bug C)', () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'user_is_licensed': true});
       final prefs = await SharedPreferences.getInstance();
       final settings = StationSettingsService(
         prefs,

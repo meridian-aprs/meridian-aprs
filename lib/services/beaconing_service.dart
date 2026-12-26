@@ -58,6 +58,7 @@ class BeaconingService extends ChangeNotifier {
     GeolocatorAdapter geo = const RealGeolocatorAdapter(),
   }) : _clock = clock,
        _geo = geo {
+    _settings.addListener(_onSettingsChanged);
     // The geolocator package has no Linux federated implementation, so the
     // first call to any GPS API throws MissingPluginException. Surface that
     // up front so the My Station UI can show the "switch to Manual" warning
@@ -274,7 +275,7 @@ class BeaconingService extends ChangeNotifier {
 
   /// Start auto/smart periodic beaconing.
   Future<void> startBeaconing() async {
-    if (_isActive) return;
+    if (_isActive || !_settings.isLicensed) return;
     _isActive = true;
     // Reset _lastBeaconAt on every inactive→active transition so the
     // notification body doesn't lie with a stale "Last beacon: 22m ago"
@@ -288,11 +289,22 @@ class BeaconingService extends ChangeNotifier {
     // seconds waiting for a GPS fix).
     notifyListeners();
     await _startPositionStream();
+    if (!_isActive) {
+      // Stopped meanwhile, so nothing else will end the stream.
+      await _positionSub?.cancel();
+      _positionSub = null;
+      return;
+    }
     await _restartTimer();
     // Send an immediate first beacon (standard APRS practice). On success this
     // also resets the interval timer relative to the actual send time.
     await beaconNow();
     notifyListeners();
+  }
+
+  /// Turning the license off ends beaconing; it doesn't come back with it.
+  void _onSettingsChanged() {
+    if (!_settings.isLicensed) stopBeaconing(); // ignore: unawaited_futures
   }
 
   /// Stop periodic beaconing (does not clear settings or last-beacon time).
@@ -348,6 +360,7 @@ class BeaconingService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _settings.removeListener(_onSettingsChanged);
     _timer?.cancel();
     _positionSub?.cancel();
     _eventController.close();

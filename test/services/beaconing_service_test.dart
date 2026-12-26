@@ -45,6 +45,7 @@ class _RecordingTxService extends TxService {
 class _Fixture {
   _Fixture._({
     required this.svc,
+    required this.settings,
     required this.tx,
     required this.geo,
     required this.beaconCallbackLines,
@@ -52,6 +53,7 @@ class _Fixture {
   });
 
   final BeaconingService svc;
+  final StationSettingsService settings;
   final _RecordingTxService tx;
   final FakeGeolocatorAdapter geo;
   final List<String> beaconCallbackLines;
@@ -94,6 +96,7 @@ class _Fixture {
 
     return _Fixture._(
       svc: svc,
+      settings: settings,
       tx: tx,
       geo: geo,
       beaconCallbackLines: callbackLines,
@@ -481,6 +484,42 @@ void main() {
         async.flushMicrotasks();
         expect(events, isEmpty);
         await sub.cancel();
+      });
+    });
+  });
+
+  group('license turned off (#158)', () {
+    test('stops beaconing, and turning it on does not resume it', () {
+      _runFakeAsync((f, async) async {
+        await f.svc.setMode(BeaconMode.auto);
+        unawaited(f.svc.startBeaconing());
+        async.flushMicrotasks();
+        expect(f.tx.sentBeacons, hasLength(1));
+
+        unawaited(f.settings.setIsLicensed(false));
+        async.flushMicrotasks();
+        expect(f.svc.isActive, isFalse);
+        unawaited(f.svc.startBeaconing());
+        async.flushMicrotasks();
+        expect(f.svc.isActive, isFalse);
+
+        unawaited(f.settings.setIsLicensed(true));
+        async.elapse(const Duration(hours: 1));
+        expect(f.svc.isActive, isFalse);
+        expect(f.tx.sentBeacons, hasLength(1));
+      });
+    });
+
+    test('also stops a start that is still in progress', () {
+      _runFakeAsync((f, async) async {
+        await f.svc.setMode(BeaconMode.smart);
+        unawaited(f.svc.startBeaconing());
+        unawaited(f.settings.setIsLicensed(false));
+        async.flushMicrotasks();
+        unawaited(f.settings.setIsLicensed(true));
+        async.elapse(const Duration(hours: 1));
+        expect(f.svc.isActive, isFalse);
+        expect(f.tx.sentBeacons, isEmpty);
       });
     });
   });
