@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:meridian_aprs/core/ax25/ax25_encoder.dart';
+import 'package:meridian_aprs/core/ax25/ax25_frame.dart';
 import 'package:meridian_aprs/core/packet/aprs_packet.dart';
 import 'package:meridian_aprs/core/packet/aprs_parser.dart';
 import 'package:meridian_aprs/core/ax25/ax25_parser.dart';
@@ -192,6 +193,33 @@ void main() {
         equals(0),
         reason: 'Digipeater 1 H-bit (bit 7) must be 0 on a new frame',
       );
+    });
+  });
+
+  group('Ax25Encoder.fromTnc2Line', () {
+    Ax25Frame decode(String line, {List<String>? path}) {
+      final bytes = Ax25Encoder.fromTnc2Line(line, digipeaterPath: path)!;
+      return (const Ax25Parser().parseFrame(bytes) as Ax25Ok).frame;
+    }
+
+    test('takes the source and info field from the line', () {
+      final frame = decode('w1aw-9>APRS,TCPIP*:>a:b>c');
+      expect('${frame.source}', 'W1AW-9');
+      expect('${frame.destination}', 'APMDN0');
+      expect(String.fromCharCodes(frame.info), '>a:b>c');
+      expect(decode('W1AW>APRS:>x').source.ssid, 0);
+    });
+
+    test('uses the given path, or the default one', () {
+      expect(decode('W1AW>APRS:>x').pathString, 'WIDE1-1,WIDE2-1');
+      expect(decode('W1AW>APRS:>x', path: []).pathString, 'WIDE1-1,WIDE2-1');
+      expect(decode('W1AW>APRS:>x', path: ['WIDE2-2']).pathString, 'WIDE2-2');
+    });
+
+    test('returns null for a line without a header', () {
+      for (final line in ['', 'W1AW', 'W1AW>APRS', 'W1AW:>x', ':a>b']) {
+        expect(Ax25Encoder.fromTnc2Line(line), isNull, reason: line);
+      }
     });
   });
 
