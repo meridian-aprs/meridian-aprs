@@ -13,11 +13,47 @@ class Ax25Address {
     this.hBit = false,
   });
 
+  /// Parses `CALL` or `CALL-SSID`. Throws [ArgumentError] when [text] can't be
+  /// sent as an AX.25 address.
+  factory Ax25Address.parse(String text) {
+    final match = RegExp(r'^([^-]*)(?:-(\d{1,2}))?$').firstMatch(text);
+    if (match == null) {
+      throw ArgumentError.value(
+        text,
+        'address',
+        '"$text" is not CALL or CALL-SSID',
+      );
+    }
+    return Ax25Address(
+      callsign: match[1]!.toUpperCase(),
+      ssid: int.parse(match[2] ?? '0'),
+    )..checkValid();
+  }
+
   final String callsign;
   final int ssid;
 
   /// Whether the H-bit (has-been-repeated) is set for a digipeater entry.
   final bool hBit;
+
+  /// Throws [ArgumentError] when this doesn't fit an AX.25 address field, which
+  /// would otherwise go out as a different address.
+  void checkValid() {
+    if (!RegExp(r'^[A-Za-z0-9]{1,6}$').hasMatch(callsign)) {
+      throw ArgumentError.value(
+        callsign,
+        'callsign',
+        '"$callsign" is not 1 to 6 letters or digits',
+      );
+    }
+    if (ssid < 0 || ssid > 15) {
+      throw ArgumentError.value(
+        ssid,
+        'ssid',
+        'SSID of $callsign is not 0 to 15',
+      );
+    }
+  }
 
   @override
   String toString() => ssid == 0 ? callsign : '$callsign-$ssid';

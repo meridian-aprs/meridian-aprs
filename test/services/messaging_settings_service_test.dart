@@ -74,6 +74,23 @@ void main() {
       expect(svc.bulletinPath, 'WIDE2-2');
     });
 
+    test('paths that cannot be sent are refused (#144)', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final svc = MessagingSettingsService(prefs: prefs);
+      await svc.load();
+      await expectLater(svc.setBulletinPath('WIDE2-22'), throwsArgumentError);
+      await expectLater(
+        svc.setGroupMessagePath('WIDE1-1, TOOLONG'),
+        throwsArgumentError,
+      );
+      expect(svc.bulletinPath, 'WIDE2-2');
+      expect(svc.groupMessagePath, isEmpty);
+
+      await svc.setBulletinPath('wide1-1, WIDE2-1');
+      expect(svc.bulletinPath, 'wide1-1, WIDE2-1');
+    });
+
     test('muted sources add/remove + uppercase normalization', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();

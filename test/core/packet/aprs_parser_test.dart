@@ -1215,12 +1215,12 @@ void main() {
   // ---------------------------------------------------------------------------
 
   group('AX.25 control/PID validation (via parseFrame)', () {
-    test('non-UI control byte (0x13) returns UnknownPacket', () {
+    test('non-UI control byte (0x3F) returns UnknownPacket', () {
       final infoBytes = [0x21, 0x41]; // minimal info
       final frame = _buildAprsFrame(
         dst: 'APRS',
         src: 'W1AW',
-        control: 0x13,
+        control: 0x3F,
         pid: 0xF0,
         info: infoBytes,
       );

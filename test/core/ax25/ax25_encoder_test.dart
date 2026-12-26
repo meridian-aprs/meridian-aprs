@@ -223,6 +223,30 @@ void main() {
     });
   });
 
+  test('addresses that would go out as another one are refused (#144)', () {
+    for (final (source, path) in [
+      ('W1AWXYZ', 'WIDE1-1'),
+      ('W1AW-16', 'WIDE1-1'),
+      ('W1AW-A', 'WIDE1-1'),
+      ('', 'WIDE1-1'),
+      ('W1 AW', 'WIDE1-1'),
+      ('W1AW', 'WIDE2-22'),
+      ('W1AW', 'WIDE2-2*'),
+      ('W1AW', 'TOOLONG-1'),
+    ]) {
+      expect(
+        () =>
+            Ax25Encoder.fromTnc2Line('$source>APRS:>x', digipeaterPath: [path]),
+        throwsArgumentError,
+        reason: '$source via $path',
+      );
+    }
+    expect(
+      () => Ax25Encoder.parsePath(List.filled(9, 'WIDE1-1')),
+      throwsArgumentError,
+    );
+  });
+
   group('text encoding (#142)', () {
     test('text survives the trip over RF', () {
       for (final text in [

@@ -7,12 +7,17 @@ import 'package:flutter/foundation.dart' show debugPrint;
 ///
 /// Implements KISS framing per the KISS TNC specification. Feed raw bytes via
 /// [addBytes]. One [Uint8List] event is emitted on [frames] per complete
-/// data frame received (command byte 0x00). Non-data frames are silently
+/// data frame received, from any TNC port (the high half of the command byte).
+/// Frames longer than [maxFrameLength] are discarded, since they only happen
+/// with line noise or a wrong baud rate. Non-data frames are silently
 /// discarded. Malformed frames (invalid escape sequences) are discarded and
 /// parsing continues from the next FEND.
 ///
 /// This class is pure Dart and has no platform dependencies.
 class KissFramer {
+  /// The most bytes a frame can have. An APRS frame has about 330.
+  static const maxFrameLength = 2048;
+
   static const int _fend = 0xC0;
   static const int _fesc = 0xDB;
   static const int _tfend = 0xDC;
@@ -34,11 +39,16 @@ class KissFramer {
   /// bytes internally until a complete frame is detected.
   void addBytes(List<int> bytes) {
     for (final b in bytes) {
+      if (_buffer.length > maxFrameLength) {
+        debugPrint('KissFramer: frame too long, discarding');
+        _buffer.clear();
+        _inFrame = false;
+      }
       if (b == _fend) {
         if (_inFrame && _buffer.isNotEmpty) {
           // First byte in buffer is the KISS command byte.
           final cmd = _buffer.first;
-          if (cmd == 0x00 && _buffer.length > 1) {
+          if (cmd & 0x0F == 0x00 && _buffer.length > 1) {
             // Data frame: emit payload (everything after command byte).
             _controller.add(Uint8List.fromList(_buffer.sublist(1)));
           }

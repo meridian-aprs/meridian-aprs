@@ -185,12 +185,12 @@ void main() {
     // -------------------------------------------------------------------------
 
     test(
-      'non-UI control byte (0x13) returns Ax25Err with descriptive reason',
+      'non-UI control byte (0x3F) returns Ax25Err with descriptive reason',
       () {
         final raw = buildFrame(
           dst: 'APRS',
           src: 'W1AW',
-          control: 0x13,
+          control: 0x3F,
           pid: 0xF0,
           info: [0x21],
         );
@@ -199,6 +199,17 @@ void main() {
         expect((result as Ax25Err).reason, contains('Not a UI/APRS frame'));
       },
     );
+
+    test('a UI frame with the poll/final bit is accepted (#144)', () {
+      final raw = buildFrame(
+        dst: 'APRS',
+        src: 'W1AW',
+        control: 0x13,
+        pid: 0xF0,
+        info: [0x21],
+      );
+      expect(parser.parseFrame(raw), isA<Ax25Ok>());
+    });
 
     test('non-APRS PID (0xCF) returns Ax25Err with descriptive reason', () {
       final raw = buildFrame(
