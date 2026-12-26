@@ -12,8 +12,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../core/connection/aprs_is_connection.dart';
 import '../core/connection/aprs_is_filter_config.dart';
+import '../core/connection/ble_connection.dart';
 import '../core/connection/connection_registry.dart';
 import '../core/packet/station.dart';
+import '../core/transport/ble_constants.dart';
 import '../map/meridian_tile_provider.dart';
 import '../services/beaconing_service.dart';
 import '../services/station_service.dart';
@@ -95,6 +97,14 @@ class _MapScreenState extends State<MapScreen> {
   LatLng? _pinLocation;
   StationSettingsService? _settingsRef;
 
+  /// Null when this platform has no BLE connection registered.
+  BleConnection? _ble;
+
+  /// The unpaired TNC the pairing banner is about, until the user dismisses it.
+  BlePairingIssue? _unpairedTnc;
+  bool _pairingDismissed = false;
+  bool _pairing = false;
+
   // Last-seen display settings, so the StationService listener (which fires per
   // packet) rebuilds markers only when a display setting actually changed — not
   // on every packet. New-station rebuilds flow through the debounced
@@ -137,6 +147,9 @@ class _MapScreenState extends State<MapScreen> {
     _beaconingEventSub = context.read<BeaconingService>().events.listen(
       _onBeaconingEvent,
     );
+
+    final ble = context.read<ConnectionRegistry>().byId('ble_tnc');
+    if (ble is BleConnection) _ble = ble..addListener(_onBleChanged);
 
     // Push the persisted APRS-IS filter config into the connection once at
     // startup, before the first viewport update fires, so the initial
@@ -200,6 +213,7 @@ class _MapScreenState extends State<MapScreen> {
     _slidingWindowTick?.cancel();
     _txEventSub?.cancel();
     _beaconingEventSub?.cancel();
+    _ble?.removeListener(_onBleChanged);
     _service.removeListener(_onServiceSettingChanged);
     _renderData.dispose();
     _settingsRef?.removeListener(_onFilterSettingsChanged);
@@ -254,6 +268,12 @@ class _MapScreenState extends State<MapScreen> {
 
   void _onTxEvent(TxEvent event) {
     if (!mounted) return;
+    // A refused transmission drops the link and reconnects, which would
+    // otherwise replace the pairing banner within seconds.
+    if (event is! TxEventUnlicensed &&
+        (_pairing || (_unpairedTnc != null && !_pairingDismissed))) {
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     messenger.clearMaterialBanners();
 
@@ -287,6 +307,73 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  /// Shows or removes the pairing banner as the BLE connection finds out that
+  /// its TNC may need pairing. A pairing that stopped working is left to the
+  /// Connection screen, which has more than one way out of it.
+  void _onBleChanged() {
+    if (!mounted || _pairing) return;
+    final issue = _ble?.pairingIssue;
+    final unpaired = issue?.kind == BlePairingIssueKind.missing ? issue : null;
+    if (unpaired == _unpairedTnc) return;
+    final wasShown = _unpairedTnc != null && !_pairingDismissed;
+    _unpairedTnc = unpaired;
+    _pairingDismissed = false;
+    if (unpaired != null) {
+      _showPairingBanner(unpaired);
+    } else if (wasShown) {
+      ScaffoldMessenger.of(context).clearMaterialBanners();
+    }
+  }
+
+  void _showPairingBanner(BlePairingIssue tnc, {bool failed = false}) {
+    final messenger = ScaffoldMessenger.of(context);
+    final name = _tncName(tnc);
+    messenger.clearMaterialBanners();
+    _showBanner(
+      messenger,
+      "${failed ? "Pairing didn't finish. " : ''}"
+      '$name may need pairing before it can transmit. Put it in pairing mode, '
+      'then tap Pair.',
+      actionLabel: 'Pair',
+      onAction: () => _pairTnc(tnc),
+      onDismiss: () => _pairingDismissed = true,
+    );
+  }
+
+  Future<void> _pairTnc(BlePairingIssue tnc) async {
+    final ble = _ble;
+    if (ble == null || _pairing) return;
+    final messenger = ScaffoldMessenger.of(context);
+    _pairing = true;
+    messenger.clearMaterialBanners();
+    _showBanner(
+      messenger,
+      'Pairing with ${_tncName(tnc)}… Accept each prompt from your phone.',
+    );
+    var paired = false;
+    try {
+      await ble.repair();
+      paired = ble.isConnected;
+    } catch (e) {
+      debugPrint('MapScreen: pairing failed: $e');
+    } finally {
+      _pairing = false;
+    }
+    if (!mounted) return;
+    final issue = ble.pairingIssue;
+    _unpairedTnc = issue?.kind == BlePairingIssueKind.missing ? issue : null;
+    _pairingDismissed = false;
+    if (_unpairedTnc case final unpaired?) {
+      _showPairingBanner(unpaired, failed: true);
+      return;
+    }
+    messenger.clearMaterialBanners();
+    if (paired) _showBanner(messenger, '${_tncName(tnc)} is connected');
+  }
+
+  static String _tncName(BlePairingIssue tnc) =>
+      (tnc.name ?? '').isEmpty ? 'Your TNC' : tnc.name!;
+
   void _onBeaconingEvent(BeaconingEvent event) {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -314,6 +401,7 @@ class _MapScreenState extends State<MapScreen> {
     String content, {
     String? actionLabel,
     VoidCallback? onAction,
+    VoidCallback? onDismiss,
   }) {
     messenger.showMaterialBanner(
       MaterialBanner(
@@ -322,7 +410,10 @@ class _MapScreenState extends State<MapScreen> {
           if (actionLabel != null && onAction != null)
             TextButton(onPressed: onAction, child: Text(actionLabel)),
           TextButton(
-            onPressed: messenger.clearMaterialBanners,
+            onPressed: () {
+              onDismiss?.call();
+              messenger.clearMaterialBanners();
+            },
             child: const Text('Dismiss'),
           ),
         ],
