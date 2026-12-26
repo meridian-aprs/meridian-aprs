@@ -534,6 +534,27 @@ void main() {
     },
   );
 
+  test('a callsign change rebuilds the viewport filter (#141)', () {
+    ConnectionCredentials creds(String callsign) => ConnectionCredentials(
+      callsign: callsign,
+      ssid: 0,
+      passcode: '',
+      isLicensed: false,
+    );
+    conn.setCredentials(creds('W1ABC'));
+    conn.updateFilter(
+      const LatLngBox(north: 48, south: 47, east: -122, west: -123),
+    );
+    final before = transport.filterLine!;
+    conn.setCredentials(creds('K2XYZ'));
+    expect(
+      transport.filterLine,
+      before.replaceAll('W1ABC', 'K2XYZ'),
+      reason: 'same area, new callsign',
+    );
+    expect(before, contains('W1ABC'));
+  });
+
   test('updateFilter writes the filter line to the transport so it persists '
       'across reconnects (Issue #84)', () async {
     const box = LatLngBox(north: 48.0, south: 47.0, east: -122.0, west: -123.0);
@@ -543,6 +564,27 @@ void main() {
     // new pan.
     expect(transport.filterLine, isNotNull);
     expect(transport.filterLine, startsWith('#filter a/'));
+  });
+
+  test('before the first viewport, the default filter follows callsign and '
+      'groups (#141)', () async {
+    conn.setDefaultCenter(47.5, -122.5);
+    conn.setCredentials(
+      const ConnectionCredentials(
+        callsign: 'W1ABC',
+        ssid: 7,
+        passcode: '',
+        isLicensed: false,
+      ),
+    );
+    conn.onMessageGroupsChanged(['CQ*']);
+    expect(transport.filterLine, startsWith('#filter a/49.00/-124.00'));
+    expect(transport.filterLine, endsWith(' g/W1ABC/W1ABC-*/CQ*\r\n'));
+    expect(transport.sentLines, isEmpty, reason: 'not connected');
+
+    await conn.connect();
+    conn.onMessageGroupsChanged(['CLUB']);
+    expect(transport.sentLines.single, endsWith(' g/W1ABC/W1ABC-*/CLUB\r\n'));
   });
 
   test('updateFilterLine routes to setFilterLine on the transport', () async {

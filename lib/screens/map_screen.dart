@@ -13,7 +13,6 @@ import '../config/app_config.dart';
 import '../core/connection/aprs_is_connection.dart';
 import '../core/connection/aprs_is_filter_config.dart';
 import '../core/connection/connection_registry.dart';
-import '../core/connection/lat_lng_box.dart';
 import '../core/packet/station.dart';
 import '../map/meridian_tile_provider.dart';
 import '../services/beaconing_service.dart';
@@ -27,6 +26,7 @@ import '../theme/theme_controller.dart';
 import '../ui/widgets/aprs_symbol_widget.dart';
 import '../ui/utils/distance_formatter.dart';
 import '../ui/utils/maidenhead.dart';
+import '../ui/utils/map_bounds.dart';
 import '../ui/utils/operator_location.dart';
 import '../ui/utils/platform_route.dart';
 import '../ui/widgets/meridian_bottom_sheet.dart';
@@ -344,10 +344,7 @@ class _MapScreenState extends State<MapScreen> {
       debugPrint('Filter update: bounds=${camera.visibleBounds}');
       final aprsIsConn = context.read<ConnectionRegistry>().byId('aprs_is');
       if (aprsIsConn is AprsIsConnection) {
-        final b = camera.visibleBounds;
-        aprsIsConn.updateFilter(
-          LatLngBox(north: b.north, south: b.south, east: b.east, west: b.west),
-        );
+        aprsIsConn.updateFilter(unclippedBox(camera.visibleBounds));
       }
       SharedPreferences.getInstance().then((prefs) {
         prefs.setDouble('map_last_lat', center.latitude);

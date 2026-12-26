@@ -68,6 +68,9 @@ class GroupSubscription {
     }
   }
 
+  /// The addressees [matches] accepts, as an APRS-IS `g/` filter pattern.
+  String get filterPattern => matchMode == MatchMode.prefix ? '$name*' : name;
+
   /// RegExp for the allowed name shape (1–9 uppercase alphanumeric characters).
   static final RegExp namePattern = RegExp(r'^[A-Z0-9]{1,9}$');
 

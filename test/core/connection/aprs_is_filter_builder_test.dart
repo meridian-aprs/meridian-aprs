@@ -110,4 +110,57 @@ void main() {
       expect(line, contains('g/BLN*WX'));
     });
   });
+
+  group('messages to the operator and groups (#141)', () {
+    const box = LatLngBox(north: 48, south: 47, east: -122, west: -123);
+    String line({String callsign = '', List<String> groups = const []}) =>
+        AprsIsFilterBuilder.buildFilterLine(
+          box: box,
+          config: AprsIsFilterConfig.regional,
+          callsign: callsign,
+          messageGroups: groups,
+        );
+
+    test('asks for the callsign with any SSID, and for groups', () {
+      expect(
+        line(callsign: 'w1abc-7', groups: ['CQ*', 'club', 'CQ*']),
+        endsWith(' g/W1ABC/W1ABC-*/CQ*/CLUB\r\n'),
+      );
+    });
+
+    test('skips placeholder callsigns and unusable patterns', () {
+      for (final c in ['', 'N0CALL', 'NOCALL', 'BAD CALL']) {
+        expect(line(callsign: c, groups: ['A*', '*', 'X/Y']), line());
+      }
+    });
+  });
+
+  group('longitude range (#141)', () {
+    List<String> area(double west, double east) =>
+        AprsIsFilterBuilder.buildFilterLine(
+          box: LatLngBox(north: 10, south: -10, east: east, west: west),
+          config: const AprsIsFilterConfig(
+            preset: AprsIsFilterPreset.custom,
+            padPct: 0,
+            minRadiusKm: 10,
+          ),
+        ).split(' ').where((c) => c.startsWith('a/')).toList();
+
+    test('splits a view that crosses the antimeridian', () {
+      const split = [
+        'a/10.00/170.00/-10.00/180.00',
+        'a/10.00/-180.00/-10.00/-170.00',
+      ];
+      expect(area(170, 190), split);
+      expect(area(-190, -170), split);
+    });
+
+    test('wraps a view that lies wholly outside the range', () {
+      expect(area(190, 200), ['a/10.00/-170.00/-10.00/-160.00']);
+    });
+
+    test('a view wider than the world asks for all of it', () {
+      expect(area(-300, 300), ['a/10.00/-180.00/-10.00/180.00']);
+    });
+  });
 }
