@@ -66,6 +66,9 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
 
   BleStalePairing? _stalePairing;
 
+  /// Set by [repair], since the device is known to need a pairing.
+  bool _requirePairing = false;
+
   /// The device whose saved pairing stopped working, if the last connection
   /// attempt failed for that reason. See [repair].
   BleStalePairing? get stalePairing => _stalePairing;
@@ -197,6 +200,7 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
     _deviceName = deviceName;
     _family = family;
     _stalePairing = null;
+    _requirePairing = false;
     return connect();
   }
 
@@ -210,11 +214,12 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
     _stalePairing = device;
     notifyListeners();
     if (!await forgetPairing(device.id)) throw const BleUnpairFailedException();
-    await connectToDevice(
-      device.id,
-      deviceName: device.name,
-      family: device.family,
-    );
+    _deviceId = device.id;
+    _deviceName = device.name;
+    _family = device.family;
+    _stalePairing = null;
+    _requirePairing = true;
+    await connect();
   }
 
   @override
@@ -332,7 +337,12 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
 
   KissTncTransport _buildTransport(String deviceId) =>
       transportFactory?.call(deviceId) ??
-      BleTncTransport(deviceId, deviceName: _deviceName, family: _family);
+      BleTncTransport(
+        deviceId,
+        deviceName: _deviceName,
+        family: _family,
+        requirePairing: _requirePairing,
+      );
 
   void _buildAndAttachTransport(String deviceId) {
     final t = _buildTransport(deviceId);

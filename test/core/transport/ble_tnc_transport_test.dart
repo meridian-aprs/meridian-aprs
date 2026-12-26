@@ -112,6 +112,9 @@ class FakeBleDeviceAdapter implements BleDeviceAdapter {
   }
 
   @override
+  bool reportsPairing = true;
+
+  @override
   Future<bool> isPaired() async {
     isPairedCallCount++;
     return paired;
@@ -246,17 +249,24 @@ void main() {
     );
 
     group('a pairing the device no longer accepts (#157)', () {
-      test('is reported when a paired device fails to subscribe', () async {
-        fakeAdapter
-          ..services = [_benshiService()]
-          ..paired = true
-          ..subscribeThrows = true;
-        await expectLater(
-          transport.connect(),
-          throwsA(isA<BleStalePairingException>()),
-        );
-        expect(transport.currentStatus, ConnectionStatus.error);
-      });
+      // A UV-Pro can serve either family's service and need the pairing.
+      for (final (name, service) in [
+        ('Benshi', _benshiService()),
+        ('aprs-specs', _aprsSpecsService()),
+      ]) {
+        test('is reported when a paired $name device fails to '
+            'subscribe', () async {
+          fakeAdapter
+            ..services = [service]
+            ..paired = true
+            ..subscribeThrows = true;
+          await expectLater(
+            transport.connect(),
+            throwsA(isA<BleStalePairingException>()),
+          );
+          expect(transport.currentStatus, ConnectionStatus.error);
+        });
+      }
 
       final isOrdinary = throwsA(isNot(isA<BleStalePairingException>()));
 
@@ -276,12 +286,33 @@ void main() {
         await expectLater(transport.connect(), isOrdinary);
       });
 
-      test('is not blamed for a TNC that needs no pairing', () async {
+      test('is not blamed for a TNC that was never paired', () async {
         fakeAdapter
           ..services = [_aprsSpecsService()]
+          ..subscribeThrows = true;
+        await expectLater(transport.connect(), isOrdinary);
+        expect(fakeAdapter.pairCallCount, 0);
+      });
+
+      test('is not blamed where the OS only assumes a pairing', () async {
+        fakeAdapter
+          ..services = [_aprsSpecsService()]
+          ..reportsPairing = false
           ..paired = true
           ..subscribeThrows = true;
         await expectLater(transport.connect(), isOrdinary);
+      });
+
+      test('is replaced up front when pairing is required', () async {
+        fakeAdapter.services = [_aprsSpecsService()];
+        transport = BleTncTransport(
+          'AA:BB:CC:DD:EE:FF',
+          adapter: fakeAdapter,
+          requirePairing: true,
+        );
+        await transport.connect();
+        expect(fakeAdapter.pairCallCount, 1);
+        expect(transport.isConnected, isTrue);
       });
     });
 
@@ -579,7 +610,6 @@ void main() {
 
         expect(transport.isConnected, isTrue);
         expect(fakeAdapter.pairCallCount, 0);
-        expect(fakeAdapter.isPairedCallCount, 0);
       });
     });
 

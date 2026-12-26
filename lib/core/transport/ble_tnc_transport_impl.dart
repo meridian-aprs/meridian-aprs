@@ -62,6 +62,9 @@ abstract interface class BleDeviceAdapter {
   /// `true` so callers skip explicit pairing.
   Future<bool> isPaired();
 
+  /// Whether [isPaired] is a real answer rather than an assumed `true`.
+  bool get reportsPairing;
+
   /// Bonds with the device via the OS pairing flow. No-op where the OS has no
   /// system pairing API (iOS/desktop). Throws if pairing is rejected/fails.
   Future<void> pair();
@@ -142,6 +145,9 @@ class UniversalBleDeviceAdapter implements BleDeviceAdapter {
   @override
   Future<int> requestMtu(int desired) =>
       UniversalBle.requestMtu(deviceId, desired);
+
+  @override
+  bool get reportsPairing => Platform.isAndroid;
 
   @override
   Future<bool> isPaired() async {
@@ -229,13 +235,18 @@ class BleTncTransport extends KissTncTransport {
     String? deviceName,
     BleDeviceAdapter? adapter,
     BleKissFamily? family,
+    bool requirePairing = false,
   }) : _adapter =
            adapter ??
            UniversalBleDeviceAdapter(deviceId, displayName: deviceName),
-       _hintedFamily = family;
+       _hintedFamily = family,
+       _requirePairing = requirePairing;
 
   final BleDeviceAdapter _adapter;
   final BleKissFamily? _hintedFamily;
+
+  /// Pair before using the device, even if its family doesn't call for it.
+  final bool _requirePairing;
 
   /// The active GATT profile, resolved either from [_hintedFamily] or by
   /// scanning the post-discovery service list. Null until [connect] succeeds
@@ -488,9 +499,17 @@ class BleTncTransport extends KissTncTransport {
       //     there would pop a spurious OS dialog the previous plugin never showed.
       //     isPaired() short-circuits on iOS/desktop (transparent bonding / no
       //     system pairing API), so this only acts on Android.
+      //
+      //     The family alone doesn't say whether a device wants an encrypted
+      //     link: a BTECH UV-Pro has been seen serving the aprs-specs service
+      //     and still requiring one. So where the OS can tell, an existing
+      //     pairing is checked for both.
+      final needsPairing =
+          _requirePairing || profile.family == BleKissFamily.benshi;
       final wasPaired =
-          profile.family == BleKissFamily.benshi && await _adapter.isPaired();
-      if (profile.family == BleKissFamily.benshi && !wasPaired) {
+          (needsPairing || _adapter.reportsPairing) &&
+          await _adapter.isPaired();
+      if (needsPairing && !wasPaired) {
         BleDiagnostics.I.log(
           BleEventKind.pairingStarted,
           'device=${_adapter.displayName}',
@@ -505,8 +524,8 @@ class BleTncTransport extends KissTncTransport {
       }
 
       // 6. Subscribe to TX (notify) characteristic notifications.
-      //    This is the first step that needs the encrypted link, so it is where
-      //    a pairing that the device no longer accepts fails.
+      //    For a paired device this is the first step that needs the encrypted
+      //    link, so a pairing it no longer accepts fails here.
       try {
         await _adapter.subscribe(profile.serviceUuid, profile.notifyCharUuid);
       } catch (e) {

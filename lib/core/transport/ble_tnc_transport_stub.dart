@@ -14,6 +14,7 @@ class BleTncTransport extends KissTncTransport {
     String? deviceName,
     dynamic adapter,
     dynamic family,
+    bool requirePairing = false,
   });
 
   @override
