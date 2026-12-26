@@ -523,6 +523,11 @@ class MessageService extends ChangeNotifier {
   void _onPacket(AprsPacket packet) {
     if (packet is! MessagePacket) return;
 
+    // What we send comes back through digipeaters and APRS-IS; the outgoing
+    // copy is already on screen (#113, #117). Only this station's exact address
+    // counts: the operator's other SSIDs are stations in their own right.
+    if (normalizeCallsign(packet.source) == myFullAddress) return;
+
     // Classify the addressee via the load-bearing precedence order (ADR-055):
     // Bulletin → Direct → Group. Do not inline or reorder this call.
     final classification = AddresseeMatcher.classifyWithPrecedence(
