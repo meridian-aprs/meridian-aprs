@@ -347,6 +347,27 @@ void main() {
     },
   );
 
+  test('a callsign change rebuilds the viewport filter (#141)', () {
+    ConnectionCredentials creds(String callsign) => ConnectionCredentials(
+      callsign: callsign,
+      ssid: 0,
+      passcode: '',
+      isLicensed: false,
+    );
+    conn.setCredentials(creds('W1ABC'));
+    conn.updateFilter(
+      const LatLngBox(north: 48, south: 47, east: -122, west: -123),
+    );
+    final before = transport.filterLine!;
+    conn.setCredentials(creds('K2XYZ'));
+    expect(
+      transport.filterLine,
+      before.replaceAll('W1ABC', 'K2XYZ'),
+      reason: 'same area, new callsign',
+    );
+    expect(before, contains('W1ABC'));
+  });
+
   test('updateFilter writes the filter line to the transport so it persists '
       'across reconnects (Issue #84)', () async {
     const box = LatLngBox(north: 48.0, south: 47.0, east: -122.0, west: -123.0);

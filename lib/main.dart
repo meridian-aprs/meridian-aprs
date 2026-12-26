@@ -143,6 +143,10 @@ Future<void> main() async {
     aprsIsTransport,
     credentials: initialCredentials,
   )..setDefaultCenter(mapLat, mapLon);
+  // Settings edits reach the filter at once and the login on the next connect.
+  stationSettings.addListener(
+    () => aprsIsConn.setCredentials(stationSettings.credentials),
+  );
 
   // Platform-conditional TNC connections.
   BleConnection? bleConn;
