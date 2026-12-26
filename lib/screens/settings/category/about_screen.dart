@@ -2,13 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../config/app_version.dart';
 import '../../../ui/widgets/meridian_wordmark.dart';
 import '../widgets/section_header.dart';
 
 class AboutSettingsContent extends StatelessWidget {
   const AboutSettingsContent({super.key});
-
-  static const kVersion = '0.1.0';
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +27,7 @@ class AboutSettingsContent extends StatelessWidget {
                     const SizedBox(height: 16),
                     const SizedBox(height: 4),
                     Text(
-                      'Version $kVersion',
+                      'Version $kAppVersion',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -139,7 +138,7 @@ class AboutSettingsContent extends StatelessWidget {
           onTap: () => showLicensePage(
             context: context,
             applicationName: 'Meridian APRS',
-            applicationVersion: kVersion,
+            applicationVersion: kAppVersion,
           ),
         ),
         const SizedBox(height: 16),

@@ -1,7 +1,7 @@
-/// Application version — single source of truth for the version string.
+/// Application version, as shown in the app and sent to APRS-IS.
 ///
-/// Bump this (and pubspec.yaml) on every release. The major version digit
+/// Bump this and pubspec.yaml on every release; a test fails if they differ. The major version digit
 /// drives [AprsIdentity.tocall] automatically.
 library;
 
-const kAppVersion = '0.1.0';
+const kAppVersion = '0.21.0';
