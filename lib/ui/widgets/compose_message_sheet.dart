@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/packet/aprs_text.dart';
+import '../utils/message_length_formatter.dart';
 import '../../screens/message_thread_screen.dart';
 import '../../services/message_service.dart';
 import 'callsign_field.dart';
@@ -25,8 +27,6 @@ class _ComposeMessageSheetState extends State<ComposeMessageSheet> {
   late final TextEditingController _callsignCtrl;
   final _textCtrl = TextEditingController();
 
-  static const _maxLength = 67;
-
   @override
   void initState() {
     super.initState();
@@ -40,7 +40,7 @@ class _ComposeMessageSheetState extends State<ComposeMessageSheet> {
     super.dispose();
   }
 
-  int get _remaining => _maxLength - _textCtrl.text.length;
+  int get _remaining => kMaxMessageBytes - aprsTextLength(_textCtrl.text);
 
   Future<void> _send() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -113,7 +113,7 @@ class _ComposeMessageSheetState extends State<ComposeMessageSheet> {
                         ),
                       ),
                     ),
-                    maxLength: _maxLength,
+                    inputFormatters: [MessageLengthFormatter()],
                     maxLines: 3,
                     onChanged: (_) => setState(() {}),
                     validator: (v) => (v == null || v.trim().isEmpty)

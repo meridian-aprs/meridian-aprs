@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart'
     show debugPrint, kIsWeb, visibleForTesting;
 
+import '../packet/aprs_text.dart';
 import '../util/clock.dart';
 import 'aprs_transport.dart';
 
@@ -177,10 +177,8 @@ class AprsIsTransport implements AprsTransport {
 
       _socketSubscription = _socket!
           .cast<List<int>>()
-          // Stations transmit arbitrary bytes; a strict decoder would turn one
-          // bad byte into a stream error and drop the connection (#137).
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .transform(const LineSplitter())
+          // Must accept any bytes: an error here drops the connection (#137).
+          .transform(aprsLineDecoder())
           .listen(
             (line) {
               _lastLineAt = _clock();

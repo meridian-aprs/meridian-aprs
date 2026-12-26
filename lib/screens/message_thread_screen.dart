@@ -8,6 +8,8 @@ library;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/packet/aprs_text.dart';
+import '../ui/utils/message_length_formatter.dart';
 import '../core/callsign/callsign_utils.dart';
 import '../services/message_service.dart';
 import '../services/notification_service.dart';
@@ -296,15 +298,14 @@ class _ComposeBar extends StatefulWidget {
 }
 
 class _ComposeBarState extends State<_ComposeBar> {
-  static const _maxLength = 67;
-
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(() => setState(() {}));
   }
 
-  int get _remaining => _maxLength - widget.controller.text.length;
+  int get _remaining =>
+      kMaxMessageBytes - aprsTextLength(widget.controller.text);
 
   @override
   Widget build(BuildContext context) {
@@ -324,7 +325,7 @@ class _ComposeBarState extends State<_ComposeBar> {
             Expanded(
               child: TextField(
                 controller: widget.controller,
-                maxLength: _maxLength,
+                inputFormatters: [MessageLengthFormatter()],
                 maxLines: null,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => widget.onSend(),

@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
 import '../ax25/ax25_parser.dart';
 import 'aprs_packet.dart';
+import 'aprs_text.dart';
 import 'device_resolver.dart';
 
 /// Decoded csT (course/speed/altitude) triplet from a compressed position.
@@ -200,7 +200,7 @@ class AprsParser {
     // Strip trailing CR/LF that some TNCs (e.g. Mobilinkd, Direwolf) append to
     // the AX.25 info field.  Without this, message IDs like '003\r' never match
     // outgoing wireIds and ACK handling silently fails.
-    final infoStr = latin1.decode(frame.info).trimRight();
+    final infoStr = decodeAprsText(frame.info).trimRight();
     final pathStr = frame.pathString.isEmpty ? '' : ',${frame.pathString}';
     final reconstructed =
         '${frame.source}>${frame.destination}$pathStr:$infoStr';

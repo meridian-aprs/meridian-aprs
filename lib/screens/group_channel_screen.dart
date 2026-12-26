@@ -17,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../ui/utils/message_length_formatter.dart';
 import '../models/group_subscription.dart';
 import '../services/group_subscription_service.dart';
 import '../services/message_service.dart';
@@ -265,7 +266,7 @@ class _GroupComposeBarState extends State<_GroupComposeBar> {
                 Expanded(
                   child: TextField(
                     controller: _controller,
-                    maxLength: 67,
+                    inputFormatters: [MessageLengthFormatter()],
                     maxLines: 3,
                     minLines: 1,
                     textInputAction: TextInputAction.send,

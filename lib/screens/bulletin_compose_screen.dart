@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../core/packet/aprs_text.dart';
+import '../ui/utils/message_length_formatter.dart';
 import '../models/bulletin.dart';
 import '../models/outgoing_bulletin.dart';
 import '../services/bulletin_service.dart';
@@ -214,12 +216,13 @@ class _BulletinComposeScreenState extends State<BulletinComposeScreen> {
           const SizedBox(height: 8),
           TextField(
             controller: _body,
-            maxLength: 67,
+            inputFormatters: [MessageLengthFormatter()],
             maxLines: 3,
             minLines: 2,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: 'Bulletin body (up to 67 chars)',
-              border: OutlineInputBorder(),
+              border: const OutlineInputBorder(),
+              counterText: '${aprsTextLength(_body.text)}/$kMaxMessageBytes',
             ),
             onChanged: (_) => setState(() {}),
           ),
