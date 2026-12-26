@@ -133,3 +133,24 @@ BleKissFamily? bleKissFamilyForServiceUuids(Iterable<String> advertisedUuids) {
   }
   return null;
 }
+
+/// A device that connected but no longer accepts its saved pairing.
+typedef BleStalePairing = ({String id, String? name, BleKissFamily? family});
+
+/// A paired device connected, then failed as soon as the encrypted link was
+/// needed. Usually it lost its half of the pairing, for example after being
+/// turned off and on. The OS still reports it as paired and gives no specific
+/// error, so this is inferred from where the connection fails.
+class BleStalePairingException implements Exception {
+  const BleStalePairingException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'BleStalePairingException: $cause';
+}
+
+/// The OS kept a pairing that the app asked it to remove.
+class BleUnpairFailedException implements Exception {
+  const BleUnpairFailedException();
+}

@@ -2,6 +2,7 @@ library;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../transport/ble_constants.dart';
 import '../transport/kiss_tnc_transport.dart';
 import '../util/clock.dart';
 import 'meridian_connection.dart';
@@ -12,6 +13,9 @@ class BleConnection extends MeridianConnection {
 
   @visibleForTesting
   KissTncTransport Function(String deviceId)? transportFactory;
+
+  @visibleForTesting
+  Future<bool> Function(String deviceId) forgetPairing = (_) async => false;
 
   @override
   String get id => 'ble_tnc';
@@ -59,6 +63,11 @@ class BleConnection extends MeridianConnection {
     String? deviceName,
     dynamic family,
   }) => throw UnsupportedError('BLE not supported on this platform');
+
+  BleStalePairing? get stalePairing => null;
+
+  Future<void> repair() =>
+      throw UnsupportedError('BLE not supported on this platform');
 
   @override
   Future<void> disconnect() async {}

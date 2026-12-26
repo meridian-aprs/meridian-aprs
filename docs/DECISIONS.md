@@ -1694,6 +1694,11 @@ paired** — calling `pair()` there would pop an OS dialog FBP never showed. The
 system pairing API). Pairing failure fails the connect cleanly (vs. connect-then-drop-on-beacon).
 Diagnostics: `pairingStarted` / `pairingSucceeded` / `pairingFailed`.
 
+*Update (#157):* a UV-Pro was later seen serving the aprs-specs service while still needing its bond, so
+the family alone doesn't tell whether a device wants an encrypted link. The transport still never starts
+pairing for aprs-specs by itself, but on Android it does check for an existing bond there, to recognize
+one the device no longer accepts. It pairs up front if the user chooses to pair again.
+
 **Dropped / deliberately-unused capabilities:**
 
 - `clearGattCache()` — **no universal_ble equivalent.** FBP used it pre-connect to dodge Android GATT

@@ -64,6 +64,15 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
   /// scan advertisement isn't available.
   BleKissFamily? _family;
 
+  BleStalePairing? _stalePairing;
+
+  /// Set by [repair], since the device is known to need a pairing.
+  bool _requirePairing = false;
+
+  /// The device whose saved pairing stopped working, if the last connection
+  /// attempt failed for that reason. See [repair].
+  BleStalePairing? get stalePairing => _stalePairing;
+
   KissTncTransport? _transport;
 
   StreamSubscription<Uint8List>? _frameSub;
@@ -80,6 +89,11 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
   /// [BleTncTransport]. Receives the target device id.
   @visibleForTesting
   KissTncTransport Function(String deviceId)? transportFactory;
+
+  /// Override in tests to replace [BleTncTransport.forgetPairing].
+  @visibleForTesting
+  Future<bool> Function(String deviceId) forgetPairing =
+      BleTncTransport.forgetPairing;
 
   // ---------------------------------------------------------------------------
   // MeridianConnection — identity
@@ -185,7 +199,27 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
     _deviceId = deviceId;
     _deviceName = deviceName;
     _family = family;
+    _stalePairing = null;
+    _requirePairing = false;
     return connect();
+  }
+
+  /// Removes the pairing of the [stalePairing] device, then pairs and connects
+  /// again. Throws [BleUnpairFailedException] if the OS keeps the pairing.
+  Future<void> repair() async {
+    final device = _stalePairing;
+    if (device == null) return;
+    await disconnect();
+    // Still the case until the pairing is gone, which can take seconds.
+    _stalePairing = device;
+    notifyListeners();
+    if (!await forgetPairing(device.id)) throw const BleUnpairFailedException();
+    _deviceId = device.id;
+    _deviceName = device.name;
+    _family = device.family;
+    _stalePairing = null;
+    _requirePairing = true;
+    await connect();
   }
 
   @override
@@ -201,7 +235,12 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
     // should reflect that.
     await _tearDownTransport(internal: true);
     _buildAndAttachTransport(deviceId);
-    await _transport!.connect();
+    try {
+      await _transport!.connect();
+    } catch (e) {
+      _checkStalePairing(e, deviceId);
+      rethrow;
+    }
   }
 
   @override
@@ -210,6 +249,7 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
     _deviceId = null;
     _deviceName = null;
     _family = null;
+    _stalePairing = null;
     await _tearDownTransport(internal: false);
     _emitStatus(ConnectionStatus.disconnected);
     notifyListeners();
@@ -251,6 +291,7 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
       await _transport!.connect();
     } catch (e) {
       debugPrint('BleConnection: reconnect attempt failed: $e');
+      _checkStalePairing(e, deviceId);
       // The transport already emitted error, which triggers _onTransportStatus
       // → scheduleReconnect again.
     }
@@ -283,6 +324,7 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
       debugPrint(
         'BleConnection: OS auto-connect failed (device may be off): $e',
       );
+      _checkStalePairing(e, deviceId);
       _deviceId = null;
       _emitStatus(ConnectionStatus.error);
       notifyListeners();
@@ -295,7 +337,12 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
 
   KissTncTransport _buildTransport(String deviceId) =>
       transportFactory?.call(deviceId) ??
-      BleTncTransport(deviceId, deviceName: _deviceName, family: _family);
+      BleTncTransport(
+        deviceId,
+        deviceName: _deviceName,
+        family: _family,
+        requirePairing: _requirePairing,
+      );
 
   void _buildAndAttachTransport(String deviceId) {
     final t = _buildTransport(deviceId);
@@ -322,7 +369,15 @@ class BleConnection extends MeridianConnection with ReconnectableMixin {
     _transport = null;
   }
 
+  void _checkStalePairing(Object error, String deviceId) {
+    // Ignore an attempt that a disconnect or another device has replaced.
+    if (error is! BleStalePairingException || _deviceId != deviceId) return;
+    _stalePairing = (id: deviceId, name: _deviceName, family: _family);
+    notifyListeners();
+  }
+
   void _onTransportStatus(ConnectionStatus s) {
+    if (s == ConnectionStatus.connected) _stalePairing = null;
     _emitStatus(s);
     notifyListeners();
 

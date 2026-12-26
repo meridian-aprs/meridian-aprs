@@ -14,6 +14,7 @@ class BleTncTransport extends KissTncTransport {
     String? deviceName,
     dynamic adapter,
     dynamic family,
+    bool requirePairing = false,
   });
 
   @override
@@ -39,6 +40,9 @@ class BleTncTransport extends KissTncTransport {
 
   @override
   Future<void> sendFrame(Uint8List ax25Frame) =>
+      throw UnsupportedError('BLE TNC not supported on this platform');
+
+  static Future<bool> forgetPairing(String deviceId) =>
       throw UnsupportedError('BLE TNC not supported on this platform');
 
   /// No-op on the stub — the impl tags the next disconnect as an internal

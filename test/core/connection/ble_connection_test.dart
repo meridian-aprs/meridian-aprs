@@ -5,6 +5,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meridian_aprs/core/connection/ble_connection_impl.dart';
 import 'package:meridian_aprs/core/connection/meridian_connection.dart';
+import 'package:meridian_aprs/core/transport/ble_constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/fake_kiss_tnc_transport.dart';
@@ -133,6 +134,73 @@ void main() {
     await conn2.loadPersistedSettings();
     expect(conn2.beaconingEnabled, isFalse);
     await conn2.dispose();
+  });
+
+  group('a pairing the device no longer accepts (#157)', () {
+    const stale = BleStalePairingException('link dropped');
+
+    Future<void> failToConnect() async {
+      fakeTransport.connectError = stale;
+      await expectLater(
+        conn.connectToDevice(fakeDeviceId, deviceName: 'UV-PRO'),
+        throwsA(stale),
+      );
+    }
+
+    test('is remembered until disconnecting', () async {
+      await failToConnect();
+      expect(conn.stalePairing?.id, fakeDeviceId);
+      expect(conn.stalePairing?.name, 'UV-PRO');
+      await conn.disconnect();
+      expect(conn.stalePairing, isNull);
+    });
+
+    test('is not reported for other failures', () async {
+      fakeTransport.connectThrows = true;
+      await expectLater(conn.connectToDevice(fakeDeviceId), throwsException);
+      expect(conn.stalePairing, isNull);
+    });
+
+    test('is noticed while reconnecting, and cleared by a success', () async {
+      await conn.connectToDevice(fakeDeviceId);
+      fakeTransport.connectError = stale;
+      fakeTransport.simulateUnexpectedDisconnect();
+      await conn.doAttemptReconnect();
+      expect(conn.stalePairing?.id, fakeDeviceId);
+
+      fakeTransport.connectError = null;
+      await conn.doAttemptReconnect();
+      expect(conn.isConnected, isTrue);
+      expect(conn.stalePairing, isNull);
+    });
+
+    test('repair removes the pairing, then connects again', () async {
+      await failToConnect();
+      fakeTransport.connectError = null;
+      final forgotten = <String>[];
+      conn.forgetPairing = (id) async {
+        expect(conn.isConnected, isFalse);
+        expect(conn.stalePairing, isNotNull);
+        forgotten.add(id);
+        return true;
+      };
+      await conn.repair();
+      expect(forgotten, [fakeDeviceId]);
+      expect(conn.isConnected, isTrue);
+      expect(conn.stalePairing, isNull);
+    });
+
+    test('repair stops if the OS keeps the pairing', () async {
+      await failToConnect();
+      fakeTransport.connectError = null;
+      conn.forgetPairing = (_) async => false;
+      await expectLater(
+        conn.repair(),
+        throwsA(isA<BleUnpairFailedException>()),
+      );
+      expect(conn.isConnected, isFalse);
+      expect(conn.stalePairing?.name, 'UV-PRO');
+    });
   });
 
   group('reconnect', () {
