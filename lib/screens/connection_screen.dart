@@ -658,7 +658,7 @@ class _LoginRejectedNotice extends StatelessWidget {
           child: Text(
             'The server did not accept your passcode, so it is ignoring '
             'everything you send. Check your callsign and passcode in '
-            'Settings, then disconnect and reconnect.',
+            'Settings → My Station, then disconnect and reconnect.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),

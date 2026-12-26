@@ -116,10 +116,47 @@ void main() {
       expect(find.text('Your address'), findsOneWidget);
 
       // Position-source section header is visible.
+      await tester.scrollUntilVisible(
+        find.text('POSITION SOURCE'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('POSITION SOURCE'), findsOneWidget);
 
       // The receive-only explainer must NOT be present.
       expect(find.textContaining('Receive-only mode is on'), findsNothing);
+    });
+
+    testWidgets('the APRS-IS passcode is hidden, and saved when edited', (
+      tester,
+    ) async {
+      final h = await _Harness.create(
+        isLicensed: true,
+        child: const Scaffold(body: MyStationSettingsContent()),
+      );
+      await h.settings.setPasscode('11111');
+      await tester.pumpWidget(h.widget);
+      await tester.pumpAndSettle();
+
+      final field = find.widgetWithText(TextField, 'APRS-IS Passcode');
+      TextField widget() => tester.widget<TextField>(field);
+      expect(widget().controller!.text, '11111');
+      expect(widget().obscureText, isTrue);
+      await tester.tap(find.byTooltip('Show passcode'));
+      await tester.pump();
+      expect(widget().obscureText, isFalse);
+
+      // Saved on leaving the field.
+      await tester.enterText(field, '22222');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pump();
+      expect(h.settings.passcode, '22222');
+
+      // Saved on leaving the screen with the field still focused.
+      await tester.enterText(field, '33333');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(h.settings.passcode, '33333');
     });
 
     testWidgets('unlicensed: identity + beacon fields are hidden', (
