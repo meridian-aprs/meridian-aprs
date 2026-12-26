@@ -140,17 +140,23 @@ class BulletinScheduler extends ChangeNotifier {
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
         .toList(growable: false);
+    // The background isolate runs the same schedule; only one may send (#124).
+    if (!await _bulletins.claimOutgoing(ob, now)) return;
+    var sent = false;
     try {
-      await _tx.sendBulletin(
+      sent = await _tx.sendBulletin(
         line,
         viaRf: ob.viaRf,
         viaAprsIs: ob.viaAprsIs,
         rfPath: rfPath,
       );
-      await _bulletins.recordOutgoingTransmission(ob.id, now);
-      _eventController.add(BulletinTransmittedEvent(ob, now));
     } catch (e) {
       debugPrint('BulletinScheduler: transmit id=${ob.id} failed: $e');
+    }
+    if (sent) {
+      _eventController.add(BulletinTransmittedEvent(ob, now));
+    } else {
+      await _bulletins.releaseOutgoing(ob, now);
     }
   }
 

@@ -1151,9 +1151,19 @@ Bulletins are never ACKed. The `BulletinClassification` path in `MessageService`
 - `AprsEncoder.encodeBulletin(addressee, body)` — 9-char space-padded addressee, `:BLN0     :Body`, no wire ID. Companion `encodeGroupMessage(groupName, body)` follows the same pattern for group sends.
 - `MeridianConnection.sendLine(aprsLine, {digipeaterPath})` — extended with optional `digipeaterPath` so BLE/Serial connections can override the default `WIDE1-1,WIDE2-1` aliases when sending bulletins (default `WIDE2-2`) or group messages (default "same as beacon path"). APRS-IS connections ignore the parameter.
 - `TxService.sendBulletin(line, {viaRf, viaAprsIs, rfPath})` — per-bulletin fan-out helper that respects the independent transport flags (unlike `sendLine`'s unconditional Serial > BLE > APRS-IS hierarchy from ADR-029).
-- `BulletinService` gains `OutgoingBulletin` CRUD: `createOutgoing`, `updateOutgoingContent` (resets state), `updateOutgoingSchedule` (preserves state), `setOutgoingEnabled`, `deleteOutgoing`, `recordOutgoingTransmission`. Addressee validation via `_bulletinAddresseePattern`.
+- `BulletinService` gains `OutgoingBulletin` CRUD: `createOutgoing`, `updateOutgoingContent` (resets state), `updateOutgoingSchedule` (preserves state), `setOutgoingEnabled`, `deleteOutgoing`, `recordOutgoingTransmission` (now `claimOutgoing` / `releaseOutgoing`). Addressee validation via `_bulletinAddresseePattern`.
 - Bulletin compose screen (`lib/screens/bulletin_compose_screen.dart`) — single-page form with type / line / group / body / interval / expiry / transport flags. Shared by create + edit.
 - "My bulletins" filter on `BulletinsTab` now renders `OutgoingBulletin` rows with next-tx countdown, transmission count, per-row enable toggle, Edit, and Delete (with confirm dialog).
+
+### Amendment — 2026-12-26 (#124)
+
+- Both schedulers tick at the same time while the foreground service runs, so each could send the same due
+  bulletin. A scheduler now claims a transmission before making it: one conditional `UPDATE` records it only if
+  the row is still as that scheduler read it. The loser skips. No schema change is needed.
+- If no connection takes the bulletin, the claim is released and it is tried again on the next tick. The main
+  scheduler used to record such a bulletin as sent.
+- If the app dies between claiming and sending, that transmission is lost: a repeating bulletin goes out one
+  interval later, a one-shot not at all. That is preferred to sending twice.
 
 ### Known limitations (addressed in later work)
 
@@ -2206,7 +2216,7 @@ dead isolate's port fails silently.
 - "Sent" means written to a live connection without error, not confirmed on air.
 - If the main isolate dies between accepting a request and reporting the result, that packet is not
   recorded and not retried over the fallback; a bulletin is retried on a later tick.
-- The cross-isolate duplicate-send race between the two bulletin schedulers (#124) is not addressed here.
+- The cross-isolate duplicate-send race between the two bulletin schedulers (#124) is not addressed here; see the ADR-057 amendment.
 
 ---
 

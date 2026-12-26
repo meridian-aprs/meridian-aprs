@@ -457,18 +457,40 @@ class BulletinService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Called by [BulletinScheduler] after a successful transmission. Bumps the
-  /// counter and stamps `lastTransmittedAt`.
-  Future<void> recordOutgoingTransmission(int id, DateTime timestamp) async {
+  /// Reserves a due transmission of [ob], recording it as made at [at].
+  /// Returns false if the background isolate got there first or the bulletin
+  /// changed. Call [releaseOutgoing] if the send then fails.
+  Future<bool> claimOutgoing(OutgoingBulletin ob, DateTime at) async {
+    if (!await _bulletinDao.claimOutgoing(_claimFor(ob), at)) return false;
+    _setTransmissions(ob.id, at, ob.transmissionCount + 1);
+    return true;
+  }
+
+  /// Gives back a transmission reserved with [claimOutgoing] that wasn't made.
+  Future<void> releaseOutgoing(OutgoingBulletin ob, DateTime at) async {
+    if (!await _bulletinDao.releaseOutgoing(_claimFor(ob), at)) return;
+    _setTransmissions(ob.id, ob.lastTransmittedAt, ob.transmissionCount);
+  }
+
+  void _setTransmissions(int id, DateTime? lastAt, int count) {
+    // Not the caller's copy: the schedule may have been edited since.
     final current = _outgoing[id];
     if (current == null) return;
-    await _bulletinDao.recordOutgoingTransmission(id, timestamp);
     _outgoing[id] = current.copyWith(
-      lastTransmittedAt: timestamp,
-      transmissionCount: current.transmissionCount + 1,
+      lastTransmittedAt: lastAt,
+      clearLastTransmittedAt: lastAt == null,
+      transmissionCount: count,
     );
     notifyListeners();
   }
+
+  static OutgoingClaim _claimFor(OutgoingBulletin ob) => (
+    id: ob.id,
+    addressee: ob.addressee,
+    body: ob.body,
+    lastTransmittedAt: ob.lastTransmittedAt?.millisecondsSinceEpoch,
+    transmissionCount: ob.transmissionCount,
+  );
 
   /// Matches bulletin addressees per APRS spec §3.2.16.
   static final RegExp _bulletinAddresseePattern = RegExp(

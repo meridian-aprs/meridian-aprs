@@ -687,6 +687,16 @@ class MeridianConnectionTask extends TaskHandler {
         addressee: ob.addressee,
         body: ob.body,
       );
+      // The main isolate runs the same schedule; only one may send (#124).
+      final claim = (
+        id: ob.id,
+        addressee: ob.addressee,
+        body: ob.body,
+        lastTransmittedAt: ob.lastTransmittedAt,
+        transmissionCount: ob.transmissionCount,
+      );
+      if (!await db.bulletinDao.claimOutgoing(claim, now)) continue;
+
       final transmitted = await _transmit(
         prefs,
         {
@@ -700,15 +710,7 @@ class MeridianConnectionTask extends TaskHandler {
         allowAprsIsFallback: () => ob.viaAprsIs,
       );
 
-      if (transmitted) {
-        // Write-through to the shared DB. The main-isolate BulletinService
-        // watch reflects the bump on resume without an explicit re-read.
-        await db.bulletinDao.recordOutgoingTransmission(
-          ob.id,
-          now,
-          ifUnchanged: ob,
-        );
-      }
+      if (!transmitted) await db.bulletinDao.releaseOutgoing(claim, now);
     }
   }
 }
