@@ -210,7 +210,7 @@ void main() {
       f.injectInbound('W1AW-9', 'to myself');
       f.injectInbound('W1AW-9', 'to the car', to: 'W1AW-7', msgId: '043');
       await Future.delayed(const Duration(milliseconds: 50));
-      expect(f.messageService.conversationWith('W1AW-9')!.messages, isNotEmpty);
+      expect(f.messageService.conversationWith('W1AW-9'), isNull);
       expect(f.bannerController.current, isNull);
     });
 

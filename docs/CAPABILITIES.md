@@ -112,7 +112,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Cross-SSID matching | Capture-always: any message addressed to any SSID of operator's base callsign is persisted (ADR-054) |
 | `showOtherSsids` | Default off; controls conversation list / thread visibility; non-destructive |
 | `notifyOtherSsids` | Default off (gated by `showOtherSsids`); controls cross-SSID notifications |
-| Self-echoes | Own group messages and bulletins (any own SSID) are dropped on receive; messages from this station's exact callsign never notify. Messages from the operator's other SSIDs notify as normal |
+| Self-echoes | Messages, group messages and bulletins from this station's exact callsign and SSID are ignored on receive. The operator's other SSIDs are treated as any other station |
 | Addressee badge | Subdued chip on bubbles when `addressee ≠ currentStation` |
 | Conversation grouping | Threads with 2+ SSIDs of the same base callsign render under a non-collapsible group header with aggregated unread count |
 | Groups | `ALL` / `CQ` / `QST` seeded idempotently + custom; per-group `notify` / `matchMode` / `replyMode` (ADR-056) |

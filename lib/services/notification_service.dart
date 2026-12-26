@@ -18,7 +18,6 @@ import 'package:local_notifier/local_notifier.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../core/callsign/callsign_utils.dart';
 import '../models/bulletin.dart';
 import '../models/group_subscription.dart';
 import '../models/notification_preferences.dart';
@@ -467,9 +466,7 @@ class NotificationService extends ChangeNotifier {
     for (final conv in _messageService.allConversations) {
       final peer = conv.peerCallsign;
       final prevUnread = _lastUnread[peer] ?? 0;
-      // A message from our own address is an echo of one we sent (#113). Our
-      // other SSIDs are separate stations, so theirs are announced as usual.
-      if (conv.unreadCount > prevUnread && normalizeCallsign(peer) != myAddr) {
+      if (conv.unreadCount > prevUnread) {
         final lastMsg = conv.lastMessage;
         if (lastMsg != null && !lastMsg.isOutgoing) {
           final isCross = lastMsg.isCrossSsid(myAddr);
