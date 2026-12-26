@@ -280,7 +280,7 @@ class _ActiveFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return ActionChip(
       avatar: const Icon(Symbols.filter_list, size: 16),
-      label: Text(label),
+      label: Text(label, semanticsLabel: 'Map filter: $label'),
       onPressed: onTap,
       visualDensity: VisualDensity.compact,
     );
@@ -335,60 +335,69 @@ class _WeatherOverlayChip extends StatelessWidget {
 
     if (parts.isEmpty) return const SizedBox.shrink();
 
-    return GestureDetector(
-      onTap: () => showModalBottomSheet<void>(
-        context: context,
-        builder: (_) => StationInfoSheet(station: station),
-      ),
-      child: Card(
-        elevation: 2,
-        color: theme.colorScheme.primaryContainer,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.wb_cloudy_outlined,
-                size: 14,
-                color: theme.colorScheme.onPrimaryContainer,
-              ),
-              const SizedBox(width: 6),
-              IntrinsicWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      parts.join('  ·  '),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          station.callsign,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onPrimaryContainer
-                                .withAlpha(180),
-                          ),
-                        ),
-                        Text(
-                          _formatAge(station.lastHeard),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onPrimaryContainer
-                                .withAlpha(180),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+    void showStation() => showModalBottomSheet<void>(
+      context: context,
+      builder: (_) => StationInfoSheet(station: station),
+    );
+    return Semantics(
+      button: true,
+      label:
+          'Weather from ${station.callsign}: ${parts.join(', ')}, '
+          '${_formatAge(station.lastHeard)}',
+      onTap: showStation,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: showStation,
+        child: Card(
+          elevation: 2,
+          color: theme.colorScheme.primaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.wb_cloudy_outlined,
+                  size: 14,
+                  color: theme.colorScheme.onPrimaryContainer,
                 ),
-              ),
-            ],
+                const SizedBox(width: 6),
+                IntrinsicWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        parts.join('  ·  '),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            station.callsign,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer
+                                  .withAlpha(180),
+                            ),
+                          ),
+                          Text(
+                            _formatAge(station.lastHeard),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer
+                                  .withAlpha(180),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

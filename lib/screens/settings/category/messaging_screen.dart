@@ -538,6 +538,7 @@ class _BulletinSubscriptionsList extends StatelessWidget {
             subtitle: Text(sub.notify ? 'Notifications on' : 'Silent'),
             trailing: IconButton(
               icon: const Icon(Symbols.delete),
+              tooltip: 'Remove ${sub.groupName}',
               onPressed: () => subscriptions.delete(sub.id),
             ),
           ),
@@ -718,6 +719,7 @@ class _MutedBulletinSourcesTile extends StatelessWidget {
           ),
           trailing: IconButton(
             icon: const Icon(Symbols.add),
+            tooltip: 'Mute a callsign',
             onPressed: () => _showAddMutedSource(context, settings),
           ),
         ),
@@ -729,6 +731,7 @@ class _MutedBulletinSourcesTile extends StatelessWidget {
               title: Text(callsign),
               trailing: IconButton(
                 icon: const Icon(Symbols.close),
+                tooltip: 'Unmute $callsign',
                 onPressed: () => settings.removeMutedBulletinSource(callsign),
               ),
             ),

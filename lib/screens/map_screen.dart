@@ -15,6 +15,7 @@ import '../core/connection/aprs_is_filter_config.dart';
 import '../core/connection/ble_connection.dart';
 import '../core/connection/connection_registry.dart';
 import '../core/packet/station.dart';
+import '../core/packet/symbol_resolver.dart';
 import '../core/transport/ble_constants.dart';
 import '../map/meridian_tile_provider.dart';
 import '../services/beaconing_service.dart';
@@ -606,19 +607,26 @@ class _MapScreenState extends State<MapScreen> {
     width: 44,
     height: 44,
     rotate: true,
-    child: GestureDetector(
-      onTap: () => showModalBottomSheet(
-        context: context,
-        builder: (_) => StationInfoSheet(station: s),
-      ),
-      child: Tooltip(
-        message: s.callsign,
-        child: Opacity(
-          opacity: _markerOpacity(s),
-          child: AprsSymbolWidget(
-            symbolTable: s.symbolTable,
-            symbolCode: s.symbolCode,
-            size: 44,
+    child: Semantics(
+      button: true,
+      label:
+          '${s.callsign}, '
+          '${SymbolResolver.symbolName(s.symbolTable, s.symbolCode)}',
+      child: GestureDetector(
+        onTap: () => showModalBottomSheet(
+          context: context,
+          builder: (_) => StationInfoSheet(station: s),
+        ),
+        child: Tooltip(
+          message: s.callsign,
+          excludeFromSemantics: true,
+          child: Opacity(
+            opacity: _markerOpacity(s),
+            child: AprsSymbolWidget(
+              symbolTable: s.symbolTable,
+              symbolCode: s.symbolCode,
+              size: 44,
+            ),
           ),
         ),
       ),
@@ -675,9 +683,18 @@ class _MapScreenState extends State<MapScreen> {
     width: 48,
     height: 48,
     rotate: true,
-    child: GestureDetector(
-      onTapUp: (d) => _showClusterPopover(d.globalPosition, g.stations),
-      child: _ClusterWidget(typeCounts: g.typeCounts, count: g.stations.length),
+    child: Semantics(
+      button: true,
+      label: '${g.stations.length} stations',
+      child: GestureDetector(
+        onTapUp: (d) => _showClusterPopover(d.globalPosition, g.stations),
+        child: ExcludeSemantics(
+          child: _ClusterWidget(
+            typeCounts: g.typeCounts,
+            count: g.stations.length,
+          ),
+        ),
+      ),
     ),
   );
 
@@ -700,6 +717,10 @@ class _MapScreenState extends State<MapScreen> {
                     symbolTable: s.symbolTable,
                     symbolCode: s.symbolCode,
                     size: 28,
+                    semanticLabel: SymbolResolver.symbolName(
+                      s.symbolTable,
+                      s.symbolCode,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Text(

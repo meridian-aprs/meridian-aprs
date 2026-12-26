@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/packet/aprs_packet.dart';
+import '../../core/packet/symbol_resolver.dart';
 import '../../models/telemetry_definition.dart';
 import '../../services/telemetry_service.dart';
 import 'aprs_symbol_widget.dart';
@@ -72,7 +73,12 @@ class PacketDetailSheet extends StatelessWidget {
               child: Row(
                 children: [
                   if (symbol case (final st, final sc)) ...[
-                    AprsSymbolWidget(symbolTable: st, symbolCode: sc, size: 24),
+                    AprsSymbolWidget(
+                      symbolTable: st,
+                      symbolCode: sc,
+                      size: 24,
+                      semanticLabel: SymbolResolver.symbolName(st, sc),
+                    ),
                     const SizedBox(width: 10),
                   ],
                   Expanded(

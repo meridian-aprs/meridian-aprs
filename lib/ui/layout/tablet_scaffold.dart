@@ -368,38 +368,42 @@ class _BottomPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        height: 48,
-        color: theme.colorScheme.surfaceContainerHighest,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            Icon(
-              Symbols.people,
-              size: 16,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 8),
-            // Keep the live station count fresh now that TabletScaffold.build()
-            // no longer rebuilds per packet (#51) — listen to the render data.
-            ValueListenableBuilder<MapRenderData>(
-              valueListenable: renderData,
-              builder: (_, data, _) => Text(
-                '${data.totalStationCount} stations nearby',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+    return Semantics(
+      button: true,
+      hint: 'Opens the packet log',
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 48,
+          color: theme.colorScheme.surfaceContainerHighest,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Icon(
+                Symbols.people,
+                size: 16,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              // Keep the live station count fresh now that TabletScaffold.build()
+              // no longer rebuilds per packet (#51) — listen to the render data.
+              ValueListenableBuilder<MapRenderData>(
+                valueListenable: renderData,
+                builder: (_, data, _) => Text(
+                  '${data.totalStationCount} stations nearby',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
-            const Spacer(),
-            Icon(
-              Symbols.expand_less,
-              size: 16,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ],
+              const Spacer(),
+              Icon(
+                Symbols.expand_less,
+                size: 16,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
         ),
       ),
     );

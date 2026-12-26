@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../core/packet/station.dart';
+import '../../core/packet/symbol_resolver.dart';
 import 'aprs_symbol_widget.dart';
 
 /// A [SearchDelegate] that filters the known station map by callsign.
@@ -83,6 +84,10 @@ class StationSearchDelegate extends SearchDelegate<Station?> {
             symbolTable: s.symbolTable,
             symbolCode: s.symbolCode,
             size: 32,
+            semanticLabel: SymbolResolver.symbolName(
+              s.symbolTable,
+              s.symbolCode,
+            ),
           ),
           title: Text(s.callsign),
           subtitle: s.comment.isNotEmpty

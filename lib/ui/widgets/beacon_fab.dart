@@ -146,6 +146,13 @@ class _BeaconFABState extends State<BeaconFAB>
     BeaconMode.smart => 'SmartBeaconing™',
   };
 
+  /// What a tap does, for screen readers.
+  String get _actionLabel {
+    if (_isSending) return 'Sending beacon';
+    if (widget.mode == BeaconMode.manual) return 'Send beacon';
+    return widget.isBeaconing ? 'Stop beaconing' : 'Start beaconing';
+  }
+
   String? _agoText() {
     if (widget.lastBeaconAt == null) return null;
     final diff = DateTime.now().difference(widget.lastBeaconAt!);
@@ -184,8 +191,17 @@ class _BeaconFABState extends State<BeaconFAB>
     return ScaleTransition(
       scale: _scaleAnim,
       child: Semantics(
-        label: widget.isBeaconing ? 'Stop beaconing' : 'Start beacon',
+        label: _actionLabel,
+        value: [
+          if (widget.isBeaconing && widget.noBeaconTarget)
+            'Not sending: turn on beaconing for a connection'
+          else if (ago != null)
+            'Last beacon $ago',
+        ].join(),
         button: true,
+        enabled: !_isSending,
+        onTap: _isSending ? null : _handleTap,
+        excludeSemantics: true,
         child: Tooltip(
           message: _tooltip,
           child: GestureDetector(

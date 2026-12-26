@@ -47,19 +47,24 @@ class ConnectionNavIcon extends StatelessWidget {
   ) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
 
-    Widget icon;
-    switch (status) {
-      case ConnectionStatus.connected:
-        icon = Icon(Symbols.router, fill: 1, color: MeridianColors.signal);
-      case ConnectionStatus.error:
-        icon = Icon(Symbols.router, fill: 1, color: MeridianColors.warning);
-      case ConnectionStatus.connecting:
-      case ConnectionStatus.reconnecting:
-      case ConnectionStatus.waitingForDevice:
-        icon = Icon(Symbols.router, fill: 0, color: MeridianColors.warning);
-      case ConnectionStatus.disconnected:
-        icon = Icon(Symbols.router, fill: 0, color: muted);
-    }
+    final (fill, color, label) = switch (status) {
+      ConnectionStatus.connected => (1.0, MeridianColors.signal, 'Connected'),
+      ConnectionStatus.error => (1.0, MeridianColors.warning, 'Error'),
+      ConnectionStatus.connecting ||
+      ConnectionStatus.reconnecting ||
+      ConnectionStatus.waitingForDevice => (
+        0.0,
+        MeridianColors.warning,
+        'Connecting',
+      ),
+      ConnectionStatus.disconnected => (0.0, muted, 'Not connected'),
+    };
+    final icon = Icon(
+      Symbols.router,
+      fill: fill,
+      color: color,
+      semanticLabel: label,
+    );
 
     // Overlay a badge dot when the Android foreground keepalive is active.
     final bgActive =

@@ -217,6 +217,7 @@ Three-tier platform-adaptive theme system.
 - **Wordmark** has horizontal and stacked layouts; mono variants explicit / fixed
 - **Responsive layout** at 600 px and 1024 px breakpoints — `MobileScaffold`, `TabletScaffold`, `DesktopScaffold` (ADR-011)
 - **Bottom-sheet patterns** via `MeridianBottomSheet`; status pill via `MeridianStatusPill`, on every phone tab with the Settings button (on Connection, only the button)
+- **Screen readers:** map markers, clusters, the beacon button, the connection status and other custom controls have labels, and incoming message banners are announced
 - **Adaptive widgets** — `Switch.adaptive`, `CircularProgressIndicator.adaptive`; full audit pending (v0.22 #62)
 - **iOS routing** — `buildPlatformRoute<T>()` switches `CupertinoPageRoute` vs `MaterialPageRoute` (ADR-028)
 

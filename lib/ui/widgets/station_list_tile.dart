@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/packet/station.dart';
+import '../../core/packet/symbol_resolver.dart';
 import 'aprs_symbol_widget.dart';
 
 /// Formats a [DateTime] as a human-readable relative timestamp.
@@ -41,6 +42,10 @@ class StationListTile extends StatelessWidget {
         symbolTable: station.symbolTable,
         symbolCode: station.symbolCode,
         size: 32,
+        semanticLabel: SymbolResolver.symbolName(
+          station.symbolTable,
+          station.symbolCode,
+        ),
       ),
       title: Text(
         station.callsign,

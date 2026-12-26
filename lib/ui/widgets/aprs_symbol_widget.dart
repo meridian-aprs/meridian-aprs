@@ -22,6 +22,7 @@ class AprsSymbolWidget extends StatelessWidget {
     required this.symbolTable,
     required this.symbolCode,
     this.size = 24.0,
+    this.semanticLabel,
   });
 
   /// APRS symbol table identifier: '/' (primary) or '\' (alternate).
@@ -33,6 +34,9 @@ class AprsSymbolWidget extends StatelessWidget {
   /// Rendered size in logical pixels. Both width and height are set to this
   /// value.
   final double size;
+
+  /// Read by screen readers. Null when text next to the symbol says the same.
+  final String? semanticLabel;
 
   static const int _kCols = 16;
   static const int _kRows = 6;
@@ -62,38 +66,42 @@ class AprsSymbolWidget extends StatelessWidget {
     // passes loosed constraints to its child, capping the image at the parent
     // size. Positioned with explicit width/height gives the image tight
     // constraints at the full sprite-sheet size, and Stack clips the overflow.
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(
-        clipBehavior: Clip.hardEdge,
-        children: [
-          Positioned(
-            left: -col * size,
-            top: -row * size,
-            width: size * _kCols,
-            height: size * _kRows,
-            child: Image.asset(
-              sheet,
-              filterQuality: FilterQuality.medium,
-              fit: BoxFit.fill,
-            ),
-          ),
-          if (_isOverlaySymbol)
-            Center(
-              child: Text(
-                symbolTable,
-                style: TextStyle(
-                  fontSize: size * 0.55,
-                  fontWeight: FontWeight.bold,
-                  color: const Color(0xFFFFFFFF),
-                  height: 1.0,
-                  shadows: const [
-                    Shadow(color: Color(0x89000000), blurRadius: 2),
-                  ],
-                ),
+    return Semantics(
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: SizedBox.square(
+        dimension: size,
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            Positioned(
+              left: -col * size,
+              top: -row * size,
+              width: size * _kCols,
+              height: size * _kRows,
+              child: Image.asset(
+                sheet,
+                filterQuality: FilterQuality.medium,
+                fit: BoxFit.fill,
               ),
             ),
-        ],
+            if (_isOverlaySymbol)
+              Center(
+                child: Text(
+                  symbolTable,
+                  style: TextStyle(
+                    fontSize: size * 0.55,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFFFFFFFF),
+                    height: 1.0,
+                    shadows: const [
+                      Shadow(color: Color(0x89000000), blurRadius: 2),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
