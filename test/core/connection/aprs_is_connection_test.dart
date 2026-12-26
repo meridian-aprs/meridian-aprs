@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meridian_aprs/core/connection/aprs_is_connection.dart';
 import 'package:meridian_aprs/core/connection/aprs_is_filter_config.dart';
@@ -22,6 +23,11 @@ class _FakeAprsIsTransport extends AprsIsTransport {
   ConnectionStatus _status = ConnectionStatus.disconnected;
 
   bool connectCalled = false;
+  int connectCount = 0;
+  bool offline = false;
+
+  /// When set, connect() waits for it before finishing.
+  Completer<void>? gate;
   bool disconnectCalled = false;
   final List<String> sentLines = [];
 
@@ -37,9 +43,18 @@ class _FakeAprsIsTransport extends AprsIsTransport {
   @override
   Future<void> connect() async {
     connectCalled = true;
-    _status = ConnectionStatus.connected;
-    _stateCtrl.add(ConnectionStatus.connected);
+    connectCount++;
+    pushStatus(ConnectionStatus.connecting);
+    await gate?.future;
+    if (offline) {
+      pushStatus(ConnectionStatus.disconnected);
+      throw StateError('offline');
+    }
+    pushStatus(ConnectionStatus.connected);
   }
+
+  @override
+  Future<void> forceReset() async => pushStatus(ConnectionStatus.disconnected);
 
   @override
   Future<void> disconnect() async {
@@ -130,6 +145,178 @@ void main() {
     await conn.connect();
     await conn.sendLine('W1AW>APMDN0:hello');
     expect(transport.sentLines, ['W1AW>APMDN0:hello\r\n']);
+  });
+
+  group('automatic reconnect (#156)', () {
+    /// Runs [body] in fake time against a connected connection.
+    void session(
+      void Function(FakeAsync, AprsIsConnection, _FakeAprsIsTransport) body,
+    ) => fakeAsync((async) {
+      final t = _FakeAprsIsTransport();
+      final c = AprsIsConnection(
+        t,
+        clock: () => DateTime.utc(2026).add(async.elapsed),
+      );
+      c.connect();
+      async.flushMicrotasks();
+      expect(t.connectCount, 1);
+      body(async, c, t);
+      c.dispose();
+      async.flushMicrotasks();
+      expect(async.pendingTimers, isEmpty);
+    });
+
+    void drop(FakeAsync async, _FakeAprsIsTransport t) {
+      t.pushStatus(ConnectionStatus.disconnected);
+      async.flushMicrotasks();
+    }
+
+    test('an unwanted drop reads reconnecting, then recovers', () {
+      session((async, c, t) {
+        final seen = <ConnectionStatus>[];
+        c.connectionState.listen(seen.add);
+        drop(async, t);
+        expect(c.status, ConnectionStatus.reconnecting);
+        expect(c.autoConnect, isTrue);
+        async.elapse(const Duration(seconds: 2));
+        expect(t.connectCount, 2);
+        expect(c.status, ConnectionStatus.connected);
+        expect(seen.toSet(), {
+          ConnectionStatus.reconnecting,
+          ConnectionStatus.connected,
+        });
+      });
+    });
+
+    test('backs off to 30 s and never gives up', () {
+      session((async, c, t) {
+        t.offline = true;
+        drop(async, t);
+        var expected = 1;
+        for (final s in [2, 4, 8, 16, 30, 30, 30]) {
+          async.elapse(Duration(seconds: s - 1));
+          expect(t.connectCount, expected);
+          async.elapse(const Duration(seconds: 1));
+          expect(t.connectCount, ++expected);
+          expect(c.status, ConnectionStatus.reconnecting);
+        }
+        t.offline = false;
+        async.elapse(const Duration(seconds: 30));
+        expect(c.isConnected, isTrue);
+      });
+    });
+
+    test('only a session that lasted resets the backoff', () {
+      session((async, c, t) {
+        drop(async, t);
+        async.elapse(const Duration(seconds: 2));
+        drop(async, t); // Dropped straight away: next wait is 4 s.
+        async.elapse(const Duration(seconds: 3));
+        expect(t.connectCount, 2);
+        async.elapse(const Duration(seconds: 1));
+        expect(t.connectCount, 3);
+        async.elapse(const Duration(seconds: 30));
+        drop(async, t);
+        async.elapse(const Duration(seconds: 2));
+        expect(t.connectCount, 4);
+      });
+    });
+
+    test('disconnect stops retrying, also during an attempt', () {
+      for (final during in [false, true]) {
+        session((async, c, t) {
+          if (during) t.gate = Completer<void>();
+          drop(async, t);
+          if (during) async.elapse(const Duration(seconds: 2));
+          final attempts = t.connectCount;
+          c.disconnect();
+          async.flushMicrotasks();
+          expect(c.status, ConnectionStatus.disconnected);
+          expect(c.autoConnect, isFalse);
+          t.offline = true;
+          t.gate?.complete();
+          async.elapse(const Duration(minutes: 5));
+          expect(t.connectCount, attempts);
+          expect(c.autoConnect, isFalse);
+        });
+      }
+    });
+
+    test('a first connect that fails is reported, not retried', () {
+      fakeAsync((async) {
+        final t = _FakeAprsIsTransport()..offline = true;
+        final c = AprsIsConnection(t);
+        Object? error;
+        c.connect().catchError((Object e) => error = e);
+        async.elapse(const Duration(minutes: 1));
+        expect(error, isStateError);
+        expect(t.connectCount, 1);
+        expect(c.status, ConnectionStatus.disconnected);
+      });
+    });
+
+    test('a failed launch-time connect is retried', () {
+      SharedPreferences.setMockInitialValues({'aprs_is_auto_connect': true});
+      fakeAsync((async) {
+        final t = _FakeAprsIsTransport()..offline = true;
+        final c = AprsIsConnection(t);
+        c.loadPersistedSettings();
+        async.flushMicrotasks();
+        expect(c.autoConnect, isTrue);
+        c.connect().ignore();
+        async.flushMicrotasks();
+        expect(c.status, ConnectionStatus.reconnecting);
+        t.offline = false;
+        async.elapse(const Duration(seconds: 2));
+        expect(c.isConnected, isTrue);
+      });
+    });
+
+    test('waits 30 s in the background, retries at once on return', () {
+      session((async, c, t) {
+        c.setBackgrounded(true);
+        t.offline = true;
+        drop(async, t);
+        async.elapse(const Duration(seconds: 29));
+        expect(t.connectCount, 1);
+        async.elapse(const Duration(seconds: 1));
+        expect(t.connectCount, 2);
+        t.offline = false;
+        c.setBackgrounded(false);
+        async.flushMicrotasks();
+        expect(t.connectCount, 3);
+        expect(c.isConnected, isTrue);
+      });
+    });
+
+    test('closeForShutdown does not retry until the next connect', () {
+      session((async, c, t) {
+        c.closeForShutdown();
+        async.elapse(const Duration(minutes: 1));
+        expect(t.connectCount, 1);
+        expect(c.status, ConnectionStatus.disconnected);
+        expect(c.autoConnect, isTrue);
+        c.connect();
+        async.flushMicrotasks();
+        drop(async, t);
+        async.elapse(const Duration(seconds: 2));
+        expect(t.connectCount, 3);
+      });
+    });
+
+    test('recycle makes one attempt and retries if it fails', () {
+      session((async, c, t) {
+        t.offline = true;
+        c.recycle();
+        async.flushMicrotasks();
+        expect(t.connectCount, 2);
+        expect(c.status, ConnectionStatus.reconnecting);
+        t.offline = false;
+        async.elapse(const Duration(seconds: 30));
+        expect(t.connectCount, 3);
+        expect(c.isConnected, isTrue);
+      });
+    });
   });
 
   test('beaconingEnabled defaults to true', () {

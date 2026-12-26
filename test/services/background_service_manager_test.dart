@@ -589,6 +589,47 @@ void main() {
     },
   );
 
+  test('an APRS-IS drop in the foreground reads as reconnecting, not as the '
+      'user disconnecting (#156)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final accepted = <Socket>[];
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((s) {
+      s.done.ignore();
+      s.listen((_) {}, onError: (_) {});
+      accepted.add(s);
+    });
+    final conn = AprsIsConnection(
+      AprsIsTransport(host: '127.0.0.1', port: server.port, loginLine: ''),
+    );
+    final deps = await _buildDeps();
+    deps.registry.register(conn);
+    final manager = BackgroundServiceManager(
+      registry: deps.registry,
+      beaconing: deps.beaconing,
+      tx: deps.tx,
+      taskApi: FakeForegroundServiceApi(),
+    )..setStateForTest(BackgroundServiceState.running);
+    Future<void> until(bool Function() condition) async {
+      for (var i = 0; i < 400 && !condition(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(condition(), isTrue);
+    }
+
+    await conn.connect();
+    await until(() => accepted.length == 1);
+    accepted.single.destroy();
+    await until(() => manager.state == BackgroundServiceState.reconnecting);
+    expect(manager.buildTitleForTest(), 'Meridian — Reconnecting\u2026');
+    await until(() => manager.state == BackgroundServiceState.running);
+    expect(accepted, hasLength(2));
+
+    manager.dispose();
+    await conn.dispose();
+    await server.close();
+  });
+
   group('BackgroundServiceManager — starting the service', () {
     Future<(BackgroundServiceManager, FakeForegroundServiceApi)> build({
       required bool startSucceeds,

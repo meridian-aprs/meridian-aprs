@@ -483,7 +483,7 @@ Responsibilities:
 | `stopped` | Service not running. Normal foreground-app operation. |
 | `starting` | Permission check or service startup in progress. |
 | `running` | Foreground service active; transports kept alive. |
-| `reconnecting` | Service running but a transport is reconnecting. |
+| `reconnecting` | Service running but a transport is reconnecting. APRS-IS retries by itself (ADR-076). |
 | `error` | Startup failed (permission denied, API error). |
 
 ### Notification Content

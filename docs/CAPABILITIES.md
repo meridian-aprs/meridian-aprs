@@ -168,6 +168,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Web | No background; tab-bound |
 
 - **Layered defences for APRS-IS background RX (Android):** read-side idle watchdog, `SO_KEEPALIVE`, FGS heartbeat, 30 s background reconnect (ADR-061, Issue #76)
+- **APRS-IS auto-reconnect (all native platforms):** drops and failed launch-time connects are retried with 2–30 s backoff until the user disconnects (ADR-076)
 - **Background notifications:** delivered while app is backgrounded on Android, iOS, macOS; ✅ Android, ⚠ Issue #76 active for some APRS-IS scenarios
 - **Live Activity (iOS):** structurally implemented; ⚠ requires App Group `group.com.meridianaprs.meridianAprs` setup in Apple Developer Portal before functioning (v1.0 task #47)
 

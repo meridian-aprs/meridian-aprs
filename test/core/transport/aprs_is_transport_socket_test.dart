@@ -58,6 +58,24 @@ void main() {
     expect(transport.currentStatus, ConnectionStatus.connected);
   });
 
+  test('disconnect during a connect leaves nothing open', () async {
+    final connecting = transport.connect();
+    await Future<void>.delayed(Duration.zero);
+    await transport.disconnect();
+    await connecting;
+    expect(transport.currentStatus, ConnectionStatus.disconnected);
+    await until(() => closed.length == accepted.length);
+  });
+
+  test('overlapping connects end with one live socket', () async {
+    await Future.wait([transport.connect(), transport.connect()]);
+    expect(transport.currentStatus, ConnectionStatus.connected);
+    await until(() => accepted.isNotEmpty);
+    await until(() => accepted.length - closed.length == 1);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(transport.currentStatus, ConnectionStatus.connected);
+  });
+
   test('reconnecting closes the previous socket', () async {
     await transport.connect();
     await until(() => accepted.length == 1);

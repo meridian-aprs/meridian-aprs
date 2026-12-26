@@ -423,9 +423,11 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: isConnecting ? null : conn.connect,
-                child: Text(
-                  isConnecting ? 'Connecting\u2026' : 'Connect APRS-IS',
-                ),
+                child: Text(switch (conn.status) {
+                  ConnectionStatus.connecting => 'Connecting\u2026',
+                  ConnectionStatus.reconnecting => 'Retry now',
+                  _ => 'Connect APRS-IS',
+                }),
               ),
             ),
         ],
