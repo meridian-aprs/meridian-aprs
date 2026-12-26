@@ -13,12 +13,14 @@ import '../core/connection/classic_bt_connection.dart';
 import '../core/connection/connection_registry.dart';
 import '../core/connection/serial_connection.dart';
 import '../core/packet/aprs_packet.dart' show AprsPacket, PacketSource;
+import '../core/transport/ble_constants.dart' show BleStalePairing;
 import '../services/background_service_manager.dart';
 import '../services/station_service.dart';
 import '../services/station_settings_service.dart';
 import '../theme/meridian_colors.dart';
 import '../ui/widgets/battery_optimization_card.dart';
 import '../ui/widgets/ble_scanner_sheet.dart';
+import '../ui/widgets/ble_stale_pairing_notice.dart';
 import '../ui/widgets/classic_bt_device_list.dart';
 import '../ui/widgets/meridian_status_pill.dart';
 import '../ui/widgets/serial_connection_form.dart';
@@ -307,7 +309,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     final Widget content;
     if (showChips) {
       content = _btSubTab == 0
-          ? _buildBleContent(ble)
+          ? _buildBleContent(ble, classic: classic)
           : _buildClassicContent(classic);
     } else if (ble != null) {
       content = _buildBleContent(ble);
@@ -437,7 +439,33 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
 
   // ── BLE sub-content (inside the Bluetooth tab) ───────────────────────────────
 
-  Widget _buildBleContent(BleConnection conn) {
+  /// Switches from a BLE pairing that stopped working to Classic Bluetooth.
+  Future<void> _useClassic(
+    BleConnection ble,
+    ClassicBtConnection classic,
+    BleStalePairing device,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _btSubTab = 1);
+    _scrollToTop();
+    await ble.disconnect();
+    await classic.connectToDevice(device.id, name: device.name);
+    if (classic.status == ConnectionStatus.error) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not connect to ${device.name ?? 'the TNC'} over Classic '
+            'Bluetooth.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget _buildBleContent(BleConnection conn, {ClassicBtConnection? classic}) {
+    final onUseClassic = classic == null
+        ? null
+        : (BleStalePairing device) => _useClassic(conn, classic, device);
     final isSessionActive =
         conn.status == ConnectionStatus.connected ||
         conn.status == ConnectionStatus.reconnecting ||
@@ -451,19 +479,21 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         // keeping the link alive in the background, not about starting one.
         const BatteryOptimizationCard(),
         const SizedBox(height: 12),
-        if (isSessionActive)
+        if (isSessionActive) ...[
+          BleStalePairingNotice(connection: conn, onUseClassic: onUseClassic),
           Text(
             'Connected — disconnect from the card above.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-          )
-        else
+          ),
+        ] else
           BleScannerSheet(
             bleConnection: conn,
             showDragHandle: false,
             onBack: () {},
             showBackButton: false,
+            onUseClassic: onUseClassic,
           ),
       ],
     );

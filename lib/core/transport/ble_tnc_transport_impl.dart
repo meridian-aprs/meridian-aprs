@@ -155,7 +155,8 @@ class UniversalBleDeviceAdapter implements BleDeviceAdapter {
   @override
   Future<void> pair() async {
     if (!Platform.isAndroid) return;
-    await UniversalBle.pair(deviceId);
+    // The default of 10 s is too short to answer the pairing prompt.
+    await UniversalBle.pair(deviceId, timeout: const Duration(minutes: 1));
   }
 
   @override
@@ -289,6 +290,20 @@ class BleTncTransport extends KissTncTransport {
 
   @override
   Future<void> connect() => _connect(autoConnect: false);
+
+  /// Removes the OS pairing with [deviceId]. Returns whether it is gone.
+  ///
+  /// The plugin doesn't report failure, and Android removes the pairing in the
+  /// background, so this checks until it is gone.
+  static Future<bool> forgetPairing(String deviceId) async {
+    if (!Platform.isAndroid) return false;
+    await UniversalBle.unpair(deviceId);
+    for (var i = 0; i < 20; i++) {
+      if (await UniversalBle.isPaired(deviceId) == false) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return false;
+  }
 
   /// Foreground connect timeout, per attempt.
   static const _connectTimeout = Duration(seconds: 15);
@@ -473,8 +488,9 @@ class BleTncTransport extends KissTncTransport {
       //     there would pop a spurious OS dialog the previous plugin never showed.
       //     isPaired() short-circuits on iOS/desktop (transparent bonding / no
       //     system pairing API), so this only acts on Android.
-      if (profile.family == BleKissFamily.benshi &&
-          !await _adapter.isPaired()) {
+      final wasPaired =
+          profile.family == BleKissFamily.benshi && await _adapter.isPaired();
+      if (profile.family == BleKissFamily.benshi && !wasPaired) {
         BleDiagnostics.I.log(
           BleEventKind.pairingStarted,
           'device=${_adapter.displayName}',
@@ -489,7 +505,14 @@ class BleTncTransport extends KissTncTransport {
       }
 
       // 6. Subscribe to TX (notify) characteristic notifications.
-      await _adapter.subscribe(profile.serviceUuid, profile.notifyCharUuid);
+      //    This is the first step that needs the encrypted link, so it is where
+      //    a pairing that the device no longer accepts fails.
+      try {
+        await _adapter.subscribe(profile.serviceUuid, profile.notifyCharUuid);
+      } catch (e) {
+        if (wasPaired) throw BleStalePairingException(e);
+        rethrow;
+      }
       _notifySub = _adapter.notifications.listen(_onBleChunk);
 
       // 7. Wire KissFramer output → frameStream.

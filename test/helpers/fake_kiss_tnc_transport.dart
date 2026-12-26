@@ -17,6 +17,9 @@ class FakeKissTncTransport extends KissTncTransport {
   ConnectionStatus _status = ConnectionStatus.disconnected;
   bool disconnectCalled = false;
   bool connectThrows = false;
+
+  /// Thrown by [connect] when set.
+  Object? connectError;
   bool backgroundConnectCalled = false;
   final List<Uint8List> sentFrames = [];
 
@@ -35,6 +38,10 @@ class FakeKissTncTransport extends KissTncTransport {
   @override
   Future<void> connect() async {
     _setStatus(ConnectionStatus.connecting);
+    if (connectError case final error?) {
+      _setStatus(ConnectionStatus.error);
+      throw error;
+    }
     if (connectThrows) {
       _setStatus(ConnectionStatus.error);
       throw Exception('FakeKissTncTransport: connect failed');

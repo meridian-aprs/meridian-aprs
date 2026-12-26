@@ -8,6 +8,7 @@ import 'package:universal_ble/universal_ble.dart';
 
 import '../../core/connection/ble_connection.dart';
 import '../../core/transport/ble_constants.dart';
+import 'ble_stale_pairing_notice.dart';
 import 'ble_tnc_known_device.dart';
 
 /// Bottom sheet for scanning and connecting to a BLE KISS TNC.
@@ -34,6 +35,7 @@ class BleScannerSheet extends StatefulWidget {
     this.showDragHandle = true,
     this.onBack,
     this.showBackButton = true,
+    this.onUseClassic,
   });
 
   final BleConnection bleConnection;
@@ -51,6 +53,9 @@ class BleScannerSheet extends StatefulWidget {
   /// to override post-connect navigation (not to show a visible back control).
   final bool showBackButton;
 
+  /// Connects over Classic Bluetooth instead, when BLE pairing fails.
+  final void Function(BleStalePairing device)? onUseClassic;
+
   @override
   State<BleScannerSheet> createState() => _BleScannerSheetState();
 }
@@ -59,6 +64,9 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
   bool _scanning = false;
   bool _showAllDevices = false;
   String? _bleError;
+
+  /// The error is about one device, so scanning again is still useful.
+  bool _connectFailed = false;
   String? _connectingDeviceId;
 
   // Track unique devices by deviceId (deduplicates scan updates).
@@ -120,6 +128,7 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
       _scanning = true;
       _deviceMap.clear();
       _bleError = null;
+      _connectFailed = false;
     });
 
     await _scanSub?.cancel();
@@ -175,6 +184,7 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
     setState(() {
       _connectingDeviceId = device.deviceId;
       _bleError = null;
+      _connectFailed = false;
     });
 
     try {
@@ -187,13 +197,10 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
         deviceName: device.name,
         family: family,
       );
-      if (mounted) {
-        if (widget.onBack != null) {
-          widget.onBack!();
-        } else {
-          Navigator.of(context).pop();
-        }
-      }
+      _onConnected();
+    } on BleStalePairingException {
+      // BleStalePairingNotice explains this one.
+      if (mounted) setState(() => _connectingDeviceId = null);
     } catch (e) {
       if (mounted) {
         final name = (device.name != null && device.name!.isNotEmpty)
@@ -201,10 +208,31 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
             : 'device';
         setState(() {
           _connectingDeviceId = null;
+          _connectFailed = true;
           _bleError = 'Could not connect to $name. Try again.';
         });
       }
     }
+  }
+
+  void _onConnected() {
+    if (!mounted) return;
+    if (widget.onBack != null) {
+      widget.onBack!();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _onRepairFinished(bool connected) {
+    if (connected) return _onConnected();
+    if (!mounted) return;
+    setState(() {
+      _connectFailed = true;
+      _bleError =
+          "Pairing didn't finish. Put your TNC in pairing mode, then scan and "
+          'connect again.';
+    });
   }
 
   String _friendlyBleError(String raw) {
@@ -280,6 +308,12 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
           ),
           const SizedBox(height: 16),
 
+          BleStalePairingNotice(
+            connection: widget.bleConnection,
+            onUseClassic: widget.onUseClassic,
+            onRepairFinished: _onRepairFinished,
+          ),
+
           // Error banner.
           if (_bleError != null) ...[
             Container(
@@ -311,7 +345,7 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
           ],
 
           // Scan controls.
-          if (_isBlePlatform && _bleError == null) ...[
+          if (_isBlePlatform && (_bleError == null || _connectFailed)) ...[
             Row(
               children: [
                 FilledButton.icon(

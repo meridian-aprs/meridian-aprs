@@ -62,6 +62,7 @@ class FakeBleDeviceAdapter implements BleDeviceAdapter {
   int connectFailTimes = 0;
   bool discoverThrows = false;
   bool pairThrows = false;
+  bool subscribeThrows = false;
   bool paired = false;
   int fakeMtu = 512;
   List<BleGattService> services = [];
@@ -135,6 +136,7 @@ class FakeBleDeviceAdapter implements BleDeviceAdapter {
   @override
   Future<void> subscribe(String serviceUuid, String charUuid) async {
     subscribeCallCount++;
+    if (subscribeThrows) throw Exception('FakeBleDeviceAdapter: link dropped');
   }
 
   @override
@@ -242,6 +244,46 @@ void main() {
         expect(transport.currentStatus, ConnectionStatus.error);
       },
     );
+
+    group('a pairing the device no longer accepts (#157)', () {
+      test('is reported when a paired device fails to subscribe', () async {
+        fakeAdapter
+          ..services = [_benshiService()]
+          ..paired = true
+          ..subscribeThrows = true;
+        await expectLater(
+          transport.connect(),
+          throwsA(isA<BleStalePairingException>()),
+        );
+        expect(transport.currentStatus, ConnectionStatus.error);
+      });
+
+      final isOrdinary = throwsA(isNot(isA<BleStalePairingException>()));
+
+      test('is not blamed right after pairing', () async {
+        fakeAdapter
+          ..services = [_benshiService()]
+          ..subscribeThrows = true;
+        await expectLater(transport.connect(), isOrdinary);
+        expect(fakeAdapter.pairCallCount, 1);
+      });
+
+      test('is not blamed for a failure before subscribing', () async {
+        fakeAdapter
+          ..services = [_benshiService()]
+          ..paired = true
+          ..discoverThrows = true;
+        await expectLater(transport.connect(), isOrdinary);
+      });
+
+      test('is not blamed for a TNC that needs no pairing', () async {
+        fakeAdapter
+          ..services = [_aprsSpecsService()]
+          ..paired = true
+          ..subscribeThrows = true;
+        await expectLater(transport.connect(), isOrdinary);
+      });
+    });
 
     // 3 -----------------------------------------------------------------------
     test('connect() calls device connect and discoverServices', () async {
