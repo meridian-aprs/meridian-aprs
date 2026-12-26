@@ -261,4 +261,21 @@ void main() {
       expect(normalizeCallsign('W1ABC'), 'W1ABC');
     });
   });
+
+  test('a reply-ack settles our message and is ACKed by its own ID '
+      '(#139)', () async {
+    final f = await _Fixture.create();
+    await f.service.sendMessage('K9XYZ', 'ping');
+    final sent = f.service.conversationWith('K9XYZ')!.messages.single;
+    f.sentLines.clear();
+
+    await f.stationService.ingestLine(
+      'K9XYZ>APRS,TCPIP*::W1ABC-7  :pong{AB}${sent.wireId}',
+    );
+    await pumpEventQueue();
+
+    expect(sent.status, MessageStatus.acked);
+    expect(f.service.conversationWith('K9XYZ')!.lastMessage!.text, 'pong');
+    expect(f.sentLines.single, endsWith(':ackAB'));
+  });
 }

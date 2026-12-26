@@ -595,6 +595,10 @@ class MessageService extends ChangeNotifier {
       return;
     }
 
+    // The message may also acknowledge one of ours (`{MM}AA`).
+    final replyAck = packet.replyAck;
+    if (isExactMatch && replyAck != null) _handleAck(source, replyAck);
+
     // ACK every copy of an exact-match message — duplicates included. If our
     // previous ACK was lost, the sender's retry is the only chance to deliver
     // one; dropping it silently leaves the sender retrying until it gives up
