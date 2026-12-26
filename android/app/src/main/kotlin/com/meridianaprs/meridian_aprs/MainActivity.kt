@@ -60,6 +60,8 @@ class MainActivity : FlutterActivity() {
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         FlutterEngineCache.getInstance().remove(MAIN_ENGINE_ID)
+        classicBtChannel?.dispose()
+        classicBtChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
