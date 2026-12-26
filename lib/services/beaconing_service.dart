@@ -12,6 +12,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
@@ -58,6 +59,7 @@ class BeaconingService extends ChangeNotifier {
     GeolocatorAdapter geo = const RealGeolocatorAdapter(),
   }) : _clock = clock,
        _geo = geo {
+    _settings.addListener(_onSettingsChanged);
     // The geolocator package has no Linux federated implementation, so the
     // first call to any GPS API throws MissingPluginException. Surface that
     // up front so the My Station UI can show the "switch to Manual" warning
@@ -82,6 +84,10 @@ class BeaconingService extends ChangeNotifier {
   static const _keyMode = 'beacon_mode';
   static const _keyInterval = 'beacon_interval_s';
   static const _keySmartPrefix = 'smart_';
+  static const _keyActive = 'beaconing_active';
+
+  /// When a beacon was last sent, in ms; also written by the background isolate.
+  static const keyLastBeacon = 'bg_last_beacon_ts';
 
   BeaconMode _mode = BeaconMode.manual;
   int _autoIntervalS = 600;
@@ -265,17 +271,50 @@ class BeaconingService extends ChangeNotifier {
     // always recorded locally, even if the TX attempt fails or the transport
     // does not echo the packet back.
     onBeaconSent?.call(aprsLine);
-    await _tx.sendBeacon(aprsLine);
-    _lastBeaconAt = _clock();
+    final sent = await _tx.sendBeacon(aprsLine);
+    final now = _clock();
+    _lastBeaconAt = now;
+    if (sent) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(keyLastBeacon, now.millisecondsSinceEpoch);
+    }
 
     if (_isActive) await _restartTimer();
     notifyListeners();
   }
 
+  /// Remembers the choice for [resumeLastSession].
+  void _setActive(bool active) {
+    _isActive = active;
+    SharedPreferences.getInstance().then((p) => p.setBool(_keyActive, active));
+  }
+
+  /// Continues beaconing if it was on when the app last ran. Call at launch.
+  ///
+  /// The schedule carries on from the last beacon, but waits at least
+  /// [settleTime] for the connections to come up.
+  Future<void> resumeLastSession({
+    Duration settleTime = const Duration(seconds: 30),
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (_isActive ||
+        !_settings.isLicensed ||
+        _mode == BeaconMode.manual ||
+        prefs.getBool(_keyActive) != true) {
+      return;
+    }
+    final last = prefs.getInt(keyLastBeacon);
+    _isActive = true;
+    resumeFromBackground(
+      last == null ? _clock() : DateTime.fromMillisecondsSinceEpoch(last),
+      minDelay: settleTime,
+    );
+  }
+
   /// Start auto/smart periodic beaconing.
   Future<void> startBeaconing() async {
-    if (_isActive) return;
-    _isActive = true;
+    if (_isActive || !_settings.isLicensed) return;
+    _setActive(true);
     // Reset _lastBeaconAt on every inactive→active transition so the
     // notification body doesn't lie with a stale "Last beacon: 22m ago"
     // value carried over from before the user disabled beaconing. Done
@@ -288,6 +327,12 @@ class BeaconingService extends ChangeNotifier {
     // seconds waiting for a GPS fix).
     notifyListeners();
     await _startPositionStream();
+    if (!_isActive) {
+      // Stopped meanwhile, so nothing else will end the stream.
+      await _positionSub?.cancel();
+      _positionSub = null;
+      return;
+    }
     await _restartTimer();
     // Send an immediate first beacon (standard APRS practice). On success this
     // also resets the interval timer relative to the actual send time.
@@ -295,10 +340,15 @@ class BeaconingService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Turning the license off ends beaconing; it doesn't come back with it.
+  void _onSettingsChanged() {
+    if (!_settings.isLicensed) stopBeaconing(); // ignore: unawaited_futures
+  }
+
   /// Stop periodic beaconing (does not clear settings or last-beacon time).
   Future<void> stopBeaconing() async {
     if (!_isActive) return;
-    _isActive = false;
+    _setActive(false);
     _timer?.cancel();
     _timer = null;
     await _positionSub?.cancel();
@@ -326,8 +376,8 @@ class BeaconingService extends ChangeNotifier {
   /// Called by [BackgroundServiceManager] when the app returns to foreground.
   /// Updates [_lastBeaconAt] to [ts] (the last background beacon time) and
   /// restarts the timer so the next beacon fires [_autoIntervalS] seconds
-  /// after [ts].
-  void resumeFromBackground(DateTime ts) {
+  /// after [ts], but no sooner than [minDelay] from now.
+  void resumeFromBackground(DateTime ts, {Duration minDelay = Duration.zero}) {
     _timer?.cancel();
     _lastBeaconAt = ts;
     if (_isActive) {
@@ -335,7 +385,10 @@ class BeaconingService extends ChangeNotifier {
       final remaining = (_autoIntervalS - elapsed).clamp(0, _autoIntervalS);
       _timerStartedAt = ts;
       _timerIntervalS = _autoIntervalS;
-      _timer = Timer(Duration(seconds: remaining), _onTimerFired);
+      _timer = Timer(
+        Duration(seconds: max(remaining, minDelay.inSeconds)),
+        _onTimerFired,
+      );
       // Restore the GPS position stream for smart mode (was suspended on
       // background handoff to prevent double-transmission with the background
       // isolate's timer).
@@ -348,6 +401,7 @@ class BeaconingService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _settings.removeListener(_onSettingsChanged);
     _timer?.cancel();
     _positionSub?.cancel();
     _eventController.close();

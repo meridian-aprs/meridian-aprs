@@ -89,8 +89,8 @@ Future<
     TxService tx,
   })
 >
-_buildDeps() async {
-  SharedPreferences.setMockInitialValues({});
+_buildDeps({bool licensed = true}) async {
+  SharedPreferences.setMockInitialValues({'user_is_licensed': licensed});
   final prefs = await SharedPreferences.getInstance();
   final registry = ConnectionRegistry();
   final aprsIs = FakeMeridianConnection(
@@ -312,6 +312,18 @@ void main() {
       // isActive is still false → "Beaconing off".
       expect(manager.buildBodyForTest(), 'Beaconing off');
 
+      manager.dispose();
+    });
+
+    test('body says receive only when unlicensed, even if active', () async {
+      final deps = await _buildDeps(licensed: false);
+      final manager = BackgroundServiceManager(
+        registry: deps.registry,
+        beaconing: deps.beaconing,
+        tx: deps.tx,
+        taskApi: FakeForegroundServiceApi(),
+      );
+      expect(manager.buildBodyForTest(), 'Receive only');
       manager.dispose();
     });
 
@@ -765,7 +777,7 @@ void main() {
   // ---------------------------------------------------------------------------
   group('BeaconingService — startBeaconing refreshes lastBeaconAt', () {
     test('startBeaconing overwrites a stale _lastBeaconAt (Bug C)', () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'user_is_licensed': true});
       final prefs = await SharedPreferences.getInstance();
       final settings = StationSettingsService(
         prefs,

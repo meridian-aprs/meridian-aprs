@@ -136,6 +136,8 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Per-connection enable | `conn.beaconingEnabled` toggle; persisted as `beacon_enabled_<id>`; applies equally to Android background beacons (ADR-075) |
 | TX routing | Unconditional Serial > Classic BT > BLE > APRS-IS (ADR-029, ADR-051); no per-message override |
 | Tocall | `APMDN0` (v0.x); `APMDN?` allocated for v1.0; `APMDNZ` reserved for dev/nightly |
+| Restart | Beaconing that was on resumes when the app is opened again, on the same schedule |
+| License | Turning it off stops beaconing; turning it back on does not restart it (ADR-044) |
 | Manual beacon | One-tap via `BeaconFAB` while in `manual` mode |
 | Long-press cooldown | Cooldown guard on `BeaconFAB` to prevent accidental rapid send |
 | Status display | "Xm ago" since last beacon on FAB label |
@@ -160,7 +162,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 
 | Platform | Strategy |
 |---|---|
-| Android | `flutter_foreground_task` foreground service; persistent notification; auto-reconnect; background packet RX + beaconing in a separate isolate (ADR-025, ADR-061) |
+| Android | `flutter_foreground_task` foreground service; persistent notification, which also says when the app is gone and beaconing has stopped, or that Meridian is receive-only; auto-reconnect; background packet RX + beaconing in a separate isolate (ADR-025, ADR-061) |
 | iOS | Main isolate continues in background (ADR-032); `voip` + `bluetooth-central` + `location` `UIBackgroundModes`; Live Activity for Dynamic Island / Lock Screen status (ADR-030, ADR-031) |
 | macOS | App keeps running while foregrounded; no background-specific lifecycle |
 | Windows | Same |

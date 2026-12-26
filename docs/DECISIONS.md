@@ -753,6 +753,9 @@ APRS transmitting requires an amateur radio license. The app needs to know wheth
 ### Consequences
 TX is safely blocked by default for new installs. The "I got my license" transition flow (update isLicensed in Settings, re-enable TX) is a FUTURE_FEATURES item.
 
+**Amendment — 2026-12-26 (#158):** Turning the license off also stops beaconing. Turning it back on doesn't
+restart it, so a station never goes back on the air without the user asking.
+
 ---
 
 ## ADR-045: Silent N0CALL/-1 for Unlicensed APRS-IS
