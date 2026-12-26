@@ -78,6 +78,10 @@ abstract class MeridianConnection extends ChangeNotifier {
   /// True when [status] == [ConnectionStatus.connected].
   bool get isConnected;
 
+  /// True when connected but the far end is known to discard what we send,
+  /// so the user needs telling. Receiving still works.
+  bool get isTxRejected => false;
+
   // ---------------------------------------------------------------------------
   // Beaconing
   // ---------------------------------------------------------------------------

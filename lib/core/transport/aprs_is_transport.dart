@@ -157,12 +157,9 @@ class AprsIsTransport implements AprsTransport {
         _socket!.setRawOption(
           RawSocketOption.fromBool(
             RawSocketOption.levelSocket,
-            // SO_KEEPALIVE — POSIX socket-level option, value 9 on Linux/Android,
-            // 8 on macOS/iOS. dart:io does not expose a portable constant, so
-            // try the Linux value (covers Android, the platform this targets)
-            // and let setRawOption throw on platforms that disagree — the catch
-            // below logs and continues; the read watchdog still covers us.
-            9,
+            // SO_KEEPALIVE, which dart:io has no constant for: 9 on Linux and
+            // Android, 8 on Apple platforms and Windows.
+            Platform.isLinux || Platform.isAndroid ? 9 : 8,
             true,
           ),
         );
@@ -235,35 +232,26 @@ class AprsIsTransport implements AprsTransport {
       '${_readIdleTimeout.inSeconds}s) — destroying socket. '
       'lastLineAt=$_lastLineAt now=${DateTime.now()}',
     );
-    // destroy() releases the socket forcibly; the listener's onError/onDone
-    // path then runs through normal disconnected-state bookkeeping. If the
-    // OS swallows the close silently, the foreground service heartbeat in
-    // BackgroundServiceManager will catch the staleness on the next tick
-    // and call recycle() on the connection.
-    _socket?.destroy();
-    // Belt-and-suspenders: emit disconnected immediately so the rest of the
-    // app stops trusting this transport even if the listener never fires.
-    _socket = null;
-    _emitState(ConnectionStatus.disconnected);
+    forceReset(); // ignore: unawaited_futures
   }
 
-  /// Force a hard reset of the underlying socket. Used by external watchdogs
-  /// (foreground-service heartbeat) that have detected staleness via
-  /// [lastLineAt] but cannot rely on the in-isolate Dart Timer to have fired
-  /// under Android Doze. Safe no-op if there is no live socket.
+  /// Force a hard reset of the underlying socket. Used by the read watchdog, on
+  /// app shutdown, and by the foreground-service heartbeat, which checks
+  /// [lastLineAt] because a Dart timer may not fire under Android Doze. Safe
+  /// no-op if there is no live socket.
   Future<void> forceReset() async {
     debugPrint(
-      'AprsIsTransport: forceReset called by external watchdog — '
+      'AprsIsTransport: closing socket — '
       'lastLineAt=$_lastLineAt',
     );
     final generation = ++_generation;
     _cancelReadWatchdog();
-    final s = _socket;
-    _socket = null;
-    s?.destroy();
-    final subscription = _socketSubscription;
+    // Unsubscribe first, or destroying the socket reports a second drop.
+    final cancelled = _socketSubscription?.cancel();
     _socketSubscription = null;
-    await subscription?.cancel();
+    _socket?.destroy();
+    _socket = null;
+    await cancelled;
     if (generation != _generation) return;
     _emitState(ConnectionStatus.disconnected);
   }

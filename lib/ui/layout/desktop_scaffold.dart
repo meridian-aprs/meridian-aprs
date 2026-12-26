@@ -369,12 +369,16 @@ class _ConnectionStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Selector<ConnectionRegistry, ConnectionStatus>(
-      selector: (_, registry) => registry.aggregateStatus,
-      builder: (context, status, _) {
+    return Selector<ConnectionRegistry, (ConnectionStatus, bool)>(
+      selector: (_, r) => (r.aggregateStatus, r.isAnyTxRejected),
+      builder: (context, value, _) {
+        final (status, txRejected) = value;
         final String label;
         final Color color;
         switch (status) {
+          case ConnectionStatus.connected when txRejected:
+            label = 'Login failed';
+            color = MeridianColors.warning;
           case ConnectionStatus.connected:
             label = 'Connected';
             color = MeridianColors.signal;
