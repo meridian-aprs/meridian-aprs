@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meridian_aprs/core/connection/ble_connection.dart';
 import 'package:meridian_aprs/core/transport/ble_constants.dart';
-import 'package:meridian_aprs/ui/widgets/ble_stale_pairing_notice.dart';
+import 'package:meridian_aprs/ui/widgets/ble_pairing_notice.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/fake_kiss_tnc_transport.dart';
@@ -29,7 +29,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: BleStalePairingNotice(
+          body: BlePairingNotice(
             connection: conn,
             onUseClassic: (d) => classic.add(d.id),
             onRepairFinished: finished.add,
@@ -88,6 +88,32 @@ void main() {
     await tapPairAgain(tester);
     expect(find.textContaining('Forget UV-PRO in your'), findsOneWidget);
     expect(finished, isEmpty);
+  });
+
+  testWidgets('offers only pairing to a TNC that was never paired', (
+    tester,
+  ) async {
+    await pump(tester, stale: false);
+    transport.sendError = const BlePairingNeededException('link dropped');
+    conn.forgetPairing = (_) async => true;
+    await tester.runAsync(() async {
+      await conn.connectToDevice('AA:BB', deviceName: 'UV-PRO');
+      try {
+        await conn.sendLine('W1AW>APMDN0:>Test');
+      } on BlePairingNeededException catch (_) {}
+    });
+    await tester.pump();
+    expect(find.text('UV-PRO may need pairing'), findsOneWidget);
+    expect(find.textContaining('pairing mode'), findsOneWidget);
+    expect(find.text('Use Classic Bluetooth'), findsNothing);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Pair'));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pumpAndSettle();
+    expect(finished, [true]);
+    expect(find.byType(Card), findsNothing);
   });
 
   testWidgets('only Android offers pairing again', (tester) async {

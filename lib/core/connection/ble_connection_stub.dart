@@ -64,7 +64,7 @@ class BleConnection extends MeridianConnection {
     dynamic family,
   }) => throw UnsupportedError('BLE not supported on this platform');
 
-  BleStalePairing? get stalePairing => null;
+  BlePairingIssue? get pairingIssue => null;
 
   Future<void> repair() =>
       throw UnsupportedError('BLE not supported on this platform');

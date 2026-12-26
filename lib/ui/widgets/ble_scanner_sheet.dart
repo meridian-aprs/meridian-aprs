@@ -8,7 +8,7 @@ import 'package:universal_ble/universal_ble.dart';
 
 import '../../core/connection/ble_connection.dart';
 import '../../core/transport/ble_constants.dart';
-import 'ble_stale_pairing_notice.dart';
+import 'ble_pairing_notice.dart';
 import 'ble_tnc_known_device.dart';
 
 /// Bottom sheet for scanning and connecting to a BLE KISS TNC.
@@ -54,7 +54,7 @@ class BleScannerSheet extends StatefulWidget {
   final bool showBackButton;
 
   /// Connects over Classic Bluetooth instead, when BLE pairing fails.
-  final void Function(BleStalePairing device)? onUseClassic;
+  final void Function(BlePairingIssue device)? onUseClassic;
 
   @override
   State<BleScannerSheet> createState() => _BleScannerSheetState();
@@ -199,7 +199,7 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
       );
       _onConnected();
     } on BleStalePairingException {
-      // BleStalePairingNotice explains this one.
+      // BlePairingNotice explains this one.
       if (mounted) setState(() => _connectingDeviceId = null);
     } catch (e) {
       if (mounted) {
@@ -229,9 +229,7 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
     if (!mounted) return;
     setState(() {
       _connectFailed = true;
-      _bleError =
-          "Pairing didn't finish. Put your TNC in pairing mode, then scan and "
-          'connect again.';
+      _bleError = "Pairing didn't finish.";
     });
   }
 
@@ -308,7 +306,7 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
           ),
           const SizedBox(height: 16),
 
-          BleStalePairingNotice(
+          BlePairingNotice(
             connection: widget.bleConnection,
             onUseClassic: widget.onUseClassic,
             onRepairFinished: _onRepairFinished,

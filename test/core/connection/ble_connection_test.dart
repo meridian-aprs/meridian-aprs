@@ -136,6 +136,52 @@ void main() {
     await conn2.dispose();
   });
 
+  group('a device that was never paired (#176)', () {
+    const line = 'W1AW>APMDN0:!4903.50N/07201.75W>Test';
+    const refused = BlePairingNeededException('link dropped');
+
+    Future<void> failToSend() async {
+      fakeTransport.sendError = refused;
+      await expectLater(conn.sendLine(line), throwsA(refused));
+    }
+
+    test('is remembered through a reconnect, until sending works', () async {
+      await conn.connectToDevice(fakeDeviceId, deviceName: 'UV-PRO');
+      await failToSend();
+      expect(conn.pairingIssue?.kind, BlePairingIssueKind.missing);
+
+      await conn.doAttemptReconnect();
+      expect(conn.isConnected, isTrue);
+      expect(conn.pairingIssue?.name, 'UV-PRO');
+
+      fakeTransport.sendError = null;
+      await conn.sendLine(line);
+      expect(conn.pairingIssue, isNull);
+    });
+
+    test('is not suspected after the device accepted something', () async {
+      await conn.connectToDevice(fakeDeviceId);
+      await conn.sendLine(line);
+      await conn.doAttemptReconnect();
+      await failToSend();
+      expect(conn.pairingIssue, isNull);
+    });
+
+    test('is still offered when pairing fails', () async {
+      await conn.connectToDevice(fakeDeviceId, deviceName: 'UV-PRO');
+      await failToSend();
+      conn.forgetPairing = (_) async => true;
+      fakeTransport.connectThrows = true;
+      await expectLater(conn.repair(), throwsException);
+      expect(conn.pairingIssue?.kind, BlePairingIssueKind.missing);
+
+      fakeTransport.connectThrows = false;
+      await conn.repair();
+      expect(conn.isConnected, isTrue);
+      expect(conn.pairingIssue, isNull);
+    });
+  });
+
   group('a pairing the device no longer accepts (#157)', () {
     const stale = BleStalePairingException('link dropped');
 
@@ -149,16 +195,16 @@ void main() {
 
     test('is remembered until disconnecting', () async {
       await failToConnect();
-      expect(conn.stalePairing?.id, fakeDeviceId);
-      expect(conn.stalePairing?.name, 'UV-PRO');
+      expect(conn.pairingIssue?.id, fakeDeviceId);
+      expect(conn.pairingIssue?.name, 'UV-PRO');
       await conn.disconnect();
-      expect(conn.stalePairing, isNull);
+      expect(conn.pairingIssue, isNull);
     });
 
     test('is not reported for other failures', () async {
       fakeTransport.connectThrows = true;
       await expectLater(conn.connectToDevice(fakeDeviceId), throwsException);
-      expect(conn.stalePairing, isNull);
+      expect(conn.pairingIssue, isNull);
     });
 
     test('is noticed while reconnecting, and cleared by a success', () async {
@@ -166,12 +212,12 @@ void main() {
       fakeTransport.connectError = stale;
       fakeTransport.simulateUnexpectedDisconnect();
       await conn.doAttemptReconnect();
-      expect(conn.stalePairing?.id, fakeDeviceId);
+      expect(conn.pairingIssue?.id, fakeDeviceId);
 
       fakeTransport.connectError = null;
       await conn.doAttemptReconnect();
       expect(conn.isConnected, isTrue);
-      expect(conn.stalePairing, isNull);
+      expect(conn.pairingIssue, isNull);
     });
 
     test('repair removes the pairing, then connects again', () async {
@@ -180,14 +226,14 @@ void main() {
       final forgotten = <String>[];
       conn.forgetPairing = (id) async {
         expect(conn.isConnected, isFalse);
-        expect(conn.stalePairing, isNotNull);
+        expect(conn.pairingIssue, isNotNull);
         forgotten.add(id);
         return true;
       };
       await conn.repair();
       expect(forgotten, [fakeDeviceId]);
       expect(conn.isConnected, isTrue);
-      expect(conn.stalePairing, isNull);
+      expect(conn.pairingIssue, isNull);
     });
 
     test('repair stops if the OS keeps the pairing', () async {
@@ -199,7 +245,7 @@ void main() {
         throwsA(isA<BleUnpairFailedException>()),
       );
       expect(conn.isConnected, isFalse);
-      expect(conn.stalePairing?.name, 'UV-PRO');
+      expect(conn.pairingIssue?.name, 'UV-PRO');
     });
   });
 

@@ -4,10 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/connection/ble_connection.dart';
 import '../../core/transport/ble_constants.dart';
 
-/// Explains that a TNC no longer accepts its saved pairing, and offers ways
-/// forward. Shows nothing while [connection] has no such failure.
-class BleStalePairingNotice extends StatefulWidget {
-  const BleStalePairingNotice({
+/// Explains that a TNC needs pairing, or pairing again, and offers ways
+/// forward. Shows nothing while [connection] has no such issue.
+class BlePairingNotice extends StatefulWidget {
+  const BlePairingNotice({
     super.key,
     required this.connection,
     this.onUseClassic,
@@ -17,16 +17,17 @@ class BleStalePairingNotice extends StatefulWidget {
   final BleConnection connection;
 
   /// Connects to the device over Classic Bluetooth. Null hides the option.
-  final void Function(BleStalePairing device)? onUseClassic;
+  /// Classic needs a pairing too, so it is only offered for a stale one.
+  final void Function(BlePairingIssue device)? onUseClassic;
 
-  /// Called once pairing again has either connected or failed.
+  /// Called once pairing has either connected or failed.
   final void Function(bool connected)? onRepairFinished;
 
   @override
-  State<BleStalePairingNotice> createState() => _BleStalePairingNoticeState();
+  State<BlePairingNotice> createState() => _BlePairingNoticeState();
 }
 
-class _BleStalePairingNoticeState extends State<BleStalePairingNotice> {
+class _BlePairingNoticeState extends State<BlePairingNotice> {
   bool _repairing = false;
   bool _unpairFailed = false;
 
@@ -53,7 +54,7 @@ class _BleStalePairingNoticeState extends State<BleStalePairingNotice> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.connection,
     builder: (context, _) {
-      final device = widget.connection.stalePairing;
+      final device = widget.connection.pairingIssue;
       if (device == null) return const SizedBox.shrink();
 
       final theme = Theme.of(context);
@@ -61,8 +62,21 @@ class _BleStalePairingNoticeState extends State<BleStalePairingNotice> {
       // Only Android lets an app remove a pairing.
       final canRepair =
           !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-      final onUseClassic = widget.onUseClassic;
-      final next = canRepair && !_unpairFailed
+      final stale = device.kind == BlePairingIssueKind.stale;
+      final onUseClassic = stale ? widget.onUseClassic : null;
+      final title = stale
+          ? "Pairing with $name isn't working"
+          : '$name may need pairing';
+      final reason = stale
+          ? 'It was found, but stopped responding when Meridian used the saved '
+                'pairing. This can happen after a radio is turned off and on.'
+          : "It isn't paired with this phone, and some radios won't transmit "
+                'for a phone they are not paired with.';
+      final action = stale ? 'Pair Again' : 'Pair';
+      final next = !stale
+          ? 'Put $name in pairing mode, then tap Pair. Your phone may ask '
+                'you to confirm more than once.'
+          : canRepair && !_unpairFailed
           ? 'Pair Again removes the saved pairing, including for Classic '
                 'Bluetooth, then asks you to pair.'
           : 'Forget $name in your Bluetooth settings, then connect again.';
@@ -78,17 +92,13 @@ class _BleStalePairingNoticeState extends State<BleStalePairingNotice> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "Pairing with $name isn't working",
+                  title,
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: theme.colorScheme.onErrorContainer,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  'It was found, but stopped responding when Meridian used '
-                  'the saved pairing. This can happen after a radio is turned '
-                  'off and on.',
-                ),
+                Text(reason),
                 const SizedBox(height: 8),
                 Text(next),
                 const SizedBox(height: 8),
@@ -105,7 +115,7 @@ class _BleStalePairingNoticeState extends State<BleStalePairingNotice> {
                     if (canRepair)
                       OutlinedButton(
                         onPressed: _repairing ? null : _repair,
-                        child: Text(_repairing ? 'Pairing…' : 'Pair Again'),
+                        child: Text(_repairing ? 'Pairing…' : action),
                       ),
                   ],
                 ),

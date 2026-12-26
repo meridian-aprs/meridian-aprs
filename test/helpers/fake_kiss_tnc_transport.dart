@@ -20,6 +20,9 @@ class FakeKissTncTransport extends KissTncTransport {
 
   /// Thrown by [connect] when set.
   Object? connectError;
+
+  /// Thrown by [sendFrame] when set.
+  Object? sendError;
   bool backgroundConnectCalled = false;
   final List<Uint8List> sentFrames = [];
 
@@ -64,6 +67,7 @@ class FakeKissTncTransport extends KissTncTransport {
   @override
   Future<void> sendFrame(Uint8List ax25Frame) async {
     if (!isConnected) throw StateError('FakeKissTncTransport: not connected');
+    if (sendError case final error?) throw error;
     sentFrames.add(ax25Frame);
   }
 

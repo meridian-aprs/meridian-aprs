@@ -134,8 +134,35 @@ BleKissFamily? bleKissFamilyForServiceUuids(Iterable<String> advertisedUuids) {
   return null;
 }
 
-/// A device that connected but no longer accepts its saved pairing.
-typedef BleStalePairing = ({String id, String? name, BleKissFamily? family});
+enum BlePairingIssueKind {
+  /// The device no longer accepts its saved pairing.
+  stale,
+
+  /// The device isn't paired, and seems to need it.
+  missing,
+}
+
+/// A device that can't be used because of its pairing.
+typedef BlePairingIssue = ({
+  String id,
+  String? name,
+  BleKissFamily? family,
+  BlePairingIssueKind kind,
+});
+
+/// Sending to an unpaired device failed before it had confirmed anything.
+///
+/// A radio can accept a connection without a pairing and then refuse the first
+/// write that needs one. The OS doesn't report that refusal to apps, and going
+/// out of range at that moment looks the same, so this is only a likely cause.
+class BlePairingNeededException implements Exception {
+  const BlePairingNeededException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'BlePairingNeededException: $cause';
+}
 
 /// A paired device connected, then failed as soon as the encrypted link was
 /// needed. Usually it lost its half of the pairing, for example after being

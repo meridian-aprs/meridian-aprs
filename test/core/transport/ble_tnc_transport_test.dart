@@ -63,6 +63,7 @@ class FakeBleDeviceAdapter implements BleDeviceAdapter {
   bool discoverThrows = false;
   bool pairThrows = false;
   bool subscribeThrows = false;
+  bool writeThrows = false;
   bool paired = false;
   int fakeMtu = 512;
   List<BleGattService> services = [];
@@ -149,6 +150,7 @@ class FakeBleDeviceAdapter implements BleDeviceAdapter {
     Uint8List value, {
     required bool withResponse,
   }) async {
+    if (writeThrows) throw Exception('FakeBleDeviceAdapter: link dropped');
     writes.add(value);
     writeWithResponse.add(withResponse);
   }
@@ -247,6 +249,41 @@ void main() {
         expect(transport.currentStatus, ConnectionStatus.error);
       },
     );
+
+    group('sending to a device that was never paired (#176)', () {
+      final frame = Uint8List.fromList([1, 2, 3]);
+      final suggestsPairing = throwsA(isA<BlePairingNeededException>());
+      final isOrdinary = throwsA(isNot(isA<BlePairingNeededException>()));
+
+      setUp(() => fakeAdapter.services = [_aprsSpecsService()]);
+
+      test('suggests pairing when the first write fails', () async {
+        await transport.connect();
+        fakeAdapter.writeThrows = true;
+        await expectLater(transport.sendFrame(frame), suggestsPairing);
+      });
+
+      test('does not once the device has confirmed a write', () async {
+        await transport.connect();
+        await transport.sendFrame(frame);
+        fakeAdapter.writeThrows = true;
+        await expectLater(transport.sendFrame(frame), isOrdinary);
+      });
+
+      test('does not when the device is paired', () async {
+        fakeAdapter.paired = true;
+        await transport.connect();
+        fakeAdapter.writeThrows = true;
+        await expectLater(transport.sendFrame(frame), isOrdinary);
+      });
+
+      test('does not where the OS cannot tell', () async {
+        fakeAdapter.reportsPairing = false;
+        await transport.connect();
+        fakeAdapter.writeThrows = true;
+        await expectLater(transport.sendFrame(frame), isOrdinary);
+      });
+    });
 
     group('a pairing the device no longer accepts (#157)', () {
       // A UV-Pro can serve either family's service and need the pairing.

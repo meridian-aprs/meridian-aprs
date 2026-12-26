@@ -1699,6 +1699,11 @@ the family alone doesn't tell whether a device wants an encrypted link. The tran
 pairing for aprs-specs by itself, but on Android it does check for an existing bond there, to recognize
 one the device no longer accepts. It pairs up front if the user chooses to pair again.
 
+*Update (#176):* an unpaired UV-Pro on that service accepts the connection and refuses the first
+acknowledged write, unless it is in pairing mode. Android then drops the link without telling apps why.
+So when a write to an unpaired device fails before the device has confirmed any, the app offers to pair.
+That is a likely cause rather than a certain one, so it never pairs by itself.
+
 **Dropped / deliberately-unused capabilities:**
 
 - `clearGattCache()` — **no universal_ble equivalent.** FBP used it pre-connect to dodge Android GATT

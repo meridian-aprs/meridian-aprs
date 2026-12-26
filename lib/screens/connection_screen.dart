@@ -13,14 +13,14 @@ import '../core/connection/classic_bt_connection.dart';
 import '../core/connection/connection_registry.dart';
 import '../core/connection/serial_connection.dart';
 import '../core/packet/aprs_packet.dart' show AprsPacket, PacketSource;
-import '../core/transport/ble_constants.dart' show BleStalePairing;
+import '../core/transport/ble_constants.dart' show BlePairingIssue;
 import '../services/background_service_manager.dart';
 import '../services/station_service.dart';
 import '../services/station_settings_service.dart';
 import '../theme/meridian_colors.dart';
 import '../ui/widgets/battery_optimization_card.dart';
 import '../ui/widgets/ble_scanner_sheet.dart';
-import '../ui/widgets/ble_stale_pairing_notice.dart';
+import '../ui/widgets/ble_pairing_notice.dart';
 import '../ui/widgets/classic_bt_device_list.dart';
 import '../ui/widgets/meridian_status_pill.dart';
 import '../ui/widgets/serial_connection_form.dart';
@@ -443,7 +443,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
   Future<void> _useClassic(
     BleConnection ble,
     ClassicBtConnection classic,
-    BleStalePairing device,
+    BlePairingIssue device,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _btSubTab = 1);
@@ -465,7 +465,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
   Widget _buildBleContent(BleConnection conn, {ClassicBtConnection? classic}) {
     final onUseClassic = classic == null
         ? null
-        : (BleStalePairing device) => _useClassic(conn, classic, device);
+        : (BlePairingIssue device) => _useClassic(conn, classic, device);
     final isSessionActive =
         conn.status == ConnectionStatus.connected ||
         conn.status == ConnectionStatus.reconnecting ||
@@ -480,7 +480,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         const BatteryOptimizationCard(),
         const SizedBox(height: 12),
         if (isSessionActive) ...[
-          BleStalePairingNotice(connection: conn, onUseClassic: onUseClassic),
+          BlePairingNotice(connection: conn, onUseClassic: onUseClassic),
           Text(
             'Connected — disconnect from the card above.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
