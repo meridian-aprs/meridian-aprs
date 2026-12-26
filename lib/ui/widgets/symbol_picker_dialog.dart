@@ -127,43 +127,46 @@ class _SymbolPickerDialogState extends State<SymbolPickerDialog> {
               onChanged: _onSearch,
             ),
           ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 380),
-            child: _filtered.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('No symbols found.'),
-                  )
-                : ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: _filtered.length,
-                    itemBuilder: (context, index) {
-                      final entry = _filtered[index];
-                      final isSelected =
-                          entry.table == widget.currentTable &&
-                          entry.code == widget.currentCode;
-                      return ListTile(
-                        dense: true,
-                        leading: AprsSymbolWidget(
-                          symbolTable: entry.table,
-                          symbolCode: entry.code,
-                          size: 24,
-                        ),
-                        title: Text(entry.name),
-                        subtitle: Text(
-                          '${entry.table}${entry.code}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontFamily: 'monospace',
-                            color: theme.colorScheme.outline,
+          // Flexible, so that the list gives way to the keyboard (#152).
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 380),
+              child: _filtered.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('No symbols found.'),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: _filtered.length,
+                      itemBuilder: (context, index) {
+                        final entry = _filtered[index];
+                        final isSelected =
+                            entry.table == widget.currentTable &&
+                            entry.code == widget.currentCode;
+                        return ListTile(
+                          dense: true,
+                          leading: AprsSymbolWidget(
+                            symbolTable: entry.table,
+                            symbolCode: entry.code,
+                            size: 24,
                           ),
-                        ),
-                        selected: isSelected,
-                        selectedTileColor: theme.colorScheme.primaryContainer
-                            .withValues(alpha: 0.3),
-                        onTap: () => Navigator.of(context).pop(entry),
-                      );
-                    },
-                  ),
+                          title: Text(entry.name),
+                          subtitle: Text(
+                            '${entry.table}${entry.code}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontFamily: 'monospace',
+                              color: theme.colorScheme.outline,
+                            ),
+                          ),
+                          selected: isSelected,
+                          selectedTileColor: theme.colorScheme.primaryContainer
+                              .withValues(alpha: 0.3),
+                          onTap: () => Navigator.of(context).pop(entry),
+                        );
+                      },
+                    ),
+            ),
           ),
           const SizedBox(height: 8),
           Padding(
