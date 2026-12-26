@@ -6,6 +6,15 @@ import '../tables/outgoing_bulletins.dart';
 
 part 'bulletin_dao.g.dart';
 
+/// The state of an outgoing bulletin its sender read before deciding to send.
+typedef OutgoingClaim = ({
+  int id,
+  String addressee,
+  String body,
+  int? lastTransmittedAt,
+  int transmissionCount,
+});
+
 @DriftAccessor(tables: [Bulletins, OutgoingBulletins])
 class BulletinDao extends DatabaseAccessor<MeridianDatabase>
     with _$BulletinDaoMixin {
@@ -93,32 +102,52 @@ class BulletinDao extends DatabaseAccessor<MeridianDatabase>
     );
   }
 
-  /// Bumps the transmission state of bulletin [id].
+  /// Records a transmission of [bulletin] at [at], before it is made. Returns
+  /// whether the caller may go ahead.
   ///
-  /// Pass [ifUnchanged], the row as it was when sent, to skip the update when
-  /// the bulletin's content was edited meanwhile: the edit resets the state so
-  /// the new content goes out, and the old send must not use that up.
-  Future<int> recordOutgoingTransmission(
-    int id,
-    DateTime ts, {
-    OutgoingBulletinRow? ifUnchanged,
-  }) {
-    return customUpdate(
-      'UPDATE outgoing_bulletins '
-      'SET last_transmitted_at = ?, transmission_count = transmission_count + 1 '
-      'WHERE id = ?'
-      '${ifUnchanged == null ? '' : ' AND addressee = ? AND body = ?'}',
-      variables: [
-        Variable<int>(ts.millisecondsSinceEpoch),
-        Variable<int>(id),
-        if (ifUnchanged != null) ...[
-          Variable<String>(ifUnchanged.addressee),
-          Variable<String>(ifUnchanged.body),
+  /// Both isolates schedule bulletins, so the update only applies while the row
+  /// is as the caller read it: of two that find the same bulletin due, one gets
+  /// it. An edit in the meantime also fails the claim, so the new content is
+  /// picked up on the next pass. If the send fails, call [releaseOutgoing].
+  Future<bool> claimOutgoing(OutgoingClaim bulletin, DateTime at) async =>
+      await customUpdate(
+        'UPDATE outgoing_bulletins '
+        'SET last_transmitted_at = ?, '
+        'transmission_count = transmission_count + 1 '
+        'WHERE id = ? AND enabled = 1 AND addressee = ? AND body = ? '
+        'AND last_transmitted_at IS ? AND transmission_count = ?',
+        variables: [
+          Variable<int>(at.millisecondsSinceEpoch),
+          Variable<int>(bulletin.id),
+          Variable<String>(bulletin.addressee),
+          Variable<String>(bulletin.body),
+          Variable<int>(bulletin.lastTransmittedAt),
+          Variable<int>(bulletin.transmissionCount),
         ],
-      ],
-      updates: {outgoingBulletins},
-    );
-  }
+        updates: {outgoingBulletins},
+      ) >
+      0;
+
+  /// Undoes [claimOutgoing] with the same arguments, unless the bulletin was
+  /// edited since.
+  Future<bool> releaseOutgoing(OutgoingClaim bulletin, DateTime at) async =>
+      await customUpdate(
+        'UPDATE outgoing_bulletins '
+        'SET last_transmitted_at = ?, transmission_count = ? '
+        'WHERE id = ? AND addressee = ? AND body = ? '
+        'AND last_transmitted_at = ? AND transmission_count = ?',
+        variables: [
+          Variable<int>(bulletin.lastTransmittedAt),
+          Variable<int>(bulletin.transmissionCount),
+          Variable<int>(bulletin.id),
+          Variable<String>(bulletin.addressee),
+          Variable<String>(bulletin.body),
+          Variable<int>(at.millisecondsSinceEpoch),
+          Variable<int>(bulletin.transmissionCount + 1),
+        ],
+        updates: {outgoingBulletins},
+      ) >
+      0;
 
   Future<int> setOutgoingEnabled(int id, bool enabled) {
     return (update(outgoingBulletins)..where((o) => o.id.equals(id))).write(

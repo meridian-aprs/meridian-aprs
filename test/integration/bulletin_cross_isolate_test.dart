@@ -83,6 +83,9 @@ void main() {
       // Before re-read, the main cache is still stale (polled, not pushed).
       expect(service.outgoingById(ob.id)!.transmissionCount, 0);
 
+      // Acting on that stale copy, the main isolate must not send it too (#124).
+      expect(await service.claimOutgoing(ob, DateTime.now()), isFalse);
+
       // The scheduler's per-tick re-read picks up the background write.
       await service.refreshOutgoing();
       expect(service.outgoingById(ob.id)!.transmissionCount, 1);
@@ -104,9 +107,15 @@ void _workerEntry(List<Object> args) async {
     }
     final isolate = DriftIsolate.fromConnectPort(port);
     final db = MeridianDatabase.connect(await isolate.connect());
-    await db.bulletinDao.recordOutgoingTransmission(id, DateTime.now());
+    final claimed = await db.bulletinDao.claimOutgoing((
+      id: id,
+      addressee: 'BLN0',
+      body: 'cross-isolate',
+      lastTransmittedAt: null,
+      transmissionCount: 0,
+    ), DateTime.now());
     await db.close();
-    done.send(true);
+    done.send(claimed);
   } catch (_) {
     done.send(false);
   }

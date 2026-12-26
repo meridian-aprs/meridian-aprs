@@ -33,6 +33,10 @@ class _RecordedSend {
 class _RecordingTxService extends TxService {
   _RecordingTxService(super.registry, super.settings, this.sends);
   final List<_RecordedSend> sends;
+  bool connected = true;
+
+  /// Runs while a send is in progress.
+  Future<void> Function()? onSend;
 
   @override
   Future<bool> sendBulletin(
@@ -41,7 +45,9 @@ class _RecordingTxService extends TxService {
     required bool viaAprsIs,
     List<String>? rfPath,
   }) async {
+    if (!connected) return false;
     sends.add(_RecordedSend(aprsLine, viaRf, viaAprsIs, rfPath));
+    await onSend?.call();
     return true;
   }
 }
@@ -55,12 +61,14 @@ class _Fixture {
     required this.scheduler,
     required this.bulletins,
     required this.sends,
+    required this.tx,
     required this.clock,
   });
 
   final BulletinScheduler scheduler;
   final BulletinService bulletins;
   final List<_RecordedSend> sends;
+  final _RecordingTxService tx;
   final _MutableClock clock;
 
   static Future<_Fixture> create({
@@ -109,6 +117,7 @@ class _Fixture {
       scheduler: scheduler,
       bulletins: bulletins,
       sends: sends,
+      tx: tx,
       clock: clock,
     );
   }
@@ -192,6 +201,61 @@ void main() {
         await f.scheduler.tick();
       }
       expect(f.sends, hasLength(1));
+    });
+  });
+
+  group('claiming (#124)', () {
+    test('overlapping passes send a due bulletin once', () async {
+      final f = await _Fixture.create();
+      await f.bulletins.createOutgoing(
+        addressee: 'BLN0',
+        body: 'test',
+        intervalSeconds: 600,
+      );
+      f.tx.onSend = f.scheduler.tick; // a pass starting mid-send
+      await Future.wait([f.scheduler.tick(), f.scheduler.tick()]);
+      expect(f.sends, hasLength(1));
+    });
+
+    test('a schedule edit or delete during the send is kept', () async {
+      final f = await _Fixture.create();
+      final ids = <int>[];
+      for (final addressee in ['BLN0', 'BLN1']) {
+        final ob = await f.bulletins.createOutgoing(
+          addressee: addressee,
+          body: 'test',
+          intervalSeconds: 600,
+        );
+        ids.add(ob.id);
+      }
+      f.tx.onSend = () async {
+        await f.bulletins.updateOutgoingSchedule(ids[0], intervalSeconds: 300);
+        await f.bulletins.deleteOutgoing(ids[1]);
+      };
+      await f.scheduler.tick();
+      expect(f.sends, hasLength(1));
+      final kept = f.bulletins.outgoingBulletins.single;
+      expect(kept.intervalSeconds, 300);
+      expect(kept.transmissionCount, 1);
+    });
+
+    test('a bulletin nothing took is tried again, not counted', () async {
+      final f = await _Fixture.create();
+      final ob = await f.bulletins.createOutgoing(
+        addressee: 'BLN0',
+        body: 'test',
+        intervalSeconds: 0,
+      );
+      f.tx.connected = false;
+      await f.scheduler.tick();
+      expect(f.bulletins.outgoingById(ob.id)!.transmissionCount, 0);
+      expect(f.bulletins.outgoingById(ob.id)!.lastTransmittedAt, isNull);
+
+      f.tx.connected = true;
+      f.clock.advance(const Duration(seconds: 30));
+      await f.scheduler.tick();
+      expect(f.sends, hasLength(1));
+      expect(f.bulletins.outgoingById(ob.id)!.transmissionCount, 1);
     });
   });
 

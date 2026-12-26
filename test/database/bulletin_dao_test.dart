@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:meridian_aprs/database/daos/bulletin_dao.dart';
 import 'package:meridian_aprs/database/meridian_database.dart';
 import 'package:meridian_aprs/models/bulletin.dart';
 
@@ -109,22 +110,63 @@ void main() {
     expect((await db.bulletinDao.getAllOutgoing()).length, 2);
   });
 
-  test('recordOutgoingTransmission bumps count + stamps timestamp', () async {
-    final id = await insertOutgoing();
-    final ts = DateTime.fromMillisecondsSinceEpoch(4242);
-    await db.bulletinDao.recordOutgoingTransmission(id, ts);
-    await db.bulletinDao.recordOutgoingTransmission(id, ts);
+  Future<OutgoingClaim> read() async {
     final row = (await db.bulletinDao.getAllOutgoing()).single;
-    expect(row.transmissionCount, 2);
-    expect(row.lastTransmittedAt, 4242);
+    return (
+      id: row.id,
+      addressee: row.addressee,
+      body: row.body,
+      lastTransmittedAt: row.lastTransmittedAt,
+      transmissionCount: row.transmissionCount,
+    );
+  }
+
+  DateTime at(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
+
+  test('of two claims on the same state, only one succeeds (#124)', () async {
+    await insertOutgoing();
+    // First pulse, then a repeat.
+    for (final (n, ms) in [(1, 4242), (2, 9000)]) {
+      final due = await read();
+      final won = await Future.wait([
+        db.bulletinDao.claimOutgoing(due, at(ms)),
+        db.bulletinDao.claimOutgoing(due, at(ms + 5)),
+      ]);
+      expect(won, [true, false]);
+      final now = await read();
+      expect(now.transmissionCount, n);
+      expect(now.lastTransmittedAt, ms);
+    }
+  });
+
+  test('an edited or disabled bulletin cannot be claimed', () async {
+    final id = await insertOutgoing();
+    final due = await read();
+    await db.bulletinDao.updateOutgoingContent(id: id, body: 'new');
+    expect(await db.bulletinDao.claimOutgoing(due, at(1)), isFalse);
+
+    final edited = await read();
+    await db.bulletinDao.setOutgoingEnabled(id, false);
+    expect(await db.bulletinDao.claimOutgoing(edited, at(1)), isFalse);
+    expect((await read()).transmissionCount, 0);
+  });
+
+  test('releasing a claim restores the state, unless edited since', () async {
+    final id = await insertOutgoing();
+    final due = await read();
+    await db.bulletinDao.claimOutgoing(due, at(1));
+    expect(await db.bulletinDao.releaseOutgoing(due, at(1)), isTrue);
+    expect(await read(), due);
+
+    await db.bulletinDao.claimOutgoing(due, at(2));
+    await db.bulletinDao.updateOutgoingContent(id: id, body: 'new');
+    expect(await db.bulletinDao.releaseOutgoing(due, at(2)), isFalse);
+    expect((await read()).body, 'new');
   });
 
   test('updateOutgoingContent resets lastTransmittedAt + count', () async {
     final id = await insertOutgoing();
-    await db.bulletinDao.recordOutgoingTransmission(
-      id,
-      DateTime.fromMillisecondsSinceEpoch(10),
-    );
+    await db.bulletinDao.claimOutgoing(await read(), at(10));
     await db.bulletinDao.updateOutgoingContent(id: id, body: 'new body');
     final row = (await db.bulletinDao.getAllOutgoing()).single;
     expect(row.body, 'new body');
@@ -134,10 +176,7 @@ void main() {
 
   test('updateOutgoingSchedule does NOT reset transmission state', () async {
     final id = await insertOutgoing();
-    await db.bulletinDao.recordOutgoingTransmission(
-      id,
-      DateTime.fromMillisecondsSinceEpoch(10),
-    );
+    await db.bulletinDao.claimOutgoing(await read(), at(10));
     await db.bulletinDao.updateOutgoingSchedule(id: id, intervalSeconds: 3600);
     final row = (await db.bulletinDao.getAllOutgoing()).single;
     expect(row.intervalSeconds, 3600);
