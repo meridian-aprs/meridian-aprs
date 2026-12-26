@@ -48,6 +48,10 @@ class ClassicBtTncTransport extends KissTncTransport {
   String? get lastErrorMessage => _lastErrorMessage;
   String? _lastErrorMessage;
 
+  /// Whether the native side has reported that this attempt started. Events are
+  /// shared between attempts, and the end of the previous one can arrive late.
+  bool _started = false;
+
   /// Guards against concurrent or re-entrant disconnect calls.
   bool _disconnecting = false;
 
@@ -117,6 +121,8 @@ class ClassicBtTncTransport extends KissTncTransport {
   }
 
   void _onStateEvent(ClassicBtStateEvent event) {
+    if (event.state == ClassicBtLinkState.connecting) _started = true;
+    if (!_started) return;
     switch (event.state) {
       case ClassicBtLinkState.connecting:
         _setStatus(ConnectionStatus.connecting);
