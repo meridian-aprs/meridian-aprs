@@ -31,10 +31,13 @@ class _RecordingTxService extends TxService {
   _RecordingTxService(super.registry, super.settings);
   final List<String> sentBeacons = [];
 
+  /// Whether a beacon goes out.
+  bool sends = true;
+
   @override
   Future<bool> sendBeacon(String aprsLine) async {
     sentBeacons.add(aprsLine);
-    return true;
+    return sends;
   }
 }
 
@@ -136,6 +139,44 @@ Position _pos({
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('manual cooldown (#111)', () {
+    const manual = {
+      'user_location_source': 1,
+      'user_manual_lat': 30.0,
+      'user_manual_lon': -97.0,
+    };
+
+    test('a second beacon has to wait 30 seconds', () {
+      _runFakeAsync((f, async) async {
+        expect(await f.svc.beaconManually(), isNull);
+        async.elapse(const Duration(seconds: 10));
+        expect(await f.svc.beaconManually(), const Duration(seconds: 20));
+        expect(f.tx.sentBeacons, hasLength(1));
+
+        async.elapse(const Duration(seconds: 20));
+        expect(await f.svc.beaconManually(), isNull);
+        expect(f.tx.sentBeacons, hasLength(2));
+      }, prefs: manual);
+    });
+
+    test('one that could not be sent can be retried at once', () {
+      _runFakeAsync((f, async) async {
+        f.tx.sends = false;
+        expect(await f.svc.beaconManually(), isNull);
+        f.tx.sends = true;
+        expect(await f.svc.beaconManually(), isNull);
+        expect(f.tx.sentBeacons, hasLength(2));
+      }, prefs: manual);
+    });
+
+    test('two presses at the same time send one', () {
+      _runFakeAsync((f, async) async {
+        await Future.wait([f.svc.beaconManually(), f.svc.beaconManually()]);
+        expect(f.tx.sentBeacons, hasLength(1));
+      }, prefs: manual);
+    });
+  });
 
   // ---------------------------------------------------------------------------
   // 1. Mode transitions: timer start/stop on each transition.

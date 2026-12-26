@@ -140,7 +140,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Restart | Beaconing that was on resumes when the app is opened again, on the same schedule |
 | License | Turning it off stops beaconing; turning it back on does not restart it (ADR-044) |
 | Manual beacon | One-tap via `BeaconFAB` while in `manual` mode |
-| Long-press cooldown | Cooldown guard on `BeaconFAB` to prevent accidental rapid send |
+| Manual beacon cooldown | A manual beacon can be sent 30 s after the last one that went out, from any button; one that couldn't be sent can be retried at once |
 | Status display | "Xm ago" since last beacon on FAB label |
 | Object / Item TX | Not supported (display only) |
 

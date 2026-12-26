@@ -211,6 +211,34 @@ class BeaconingService extends ChangeNotifier {
   bool get gpsUnsupported => _gpsUnsupported;
   bool _gpsUnsupported = false;
 
+  /// The least time between two beacons sent with [beaconManually].
+  static const manualCooldown = Duration(seconds: 30);
+
+  /// When a beacon last went out, unlike [lastBeaconAt], which is also set for
+  /// one that couldn't be sent.
+  DateTime? _lastSentAt;
+  bool _manualSending = false;
+
+  /// Sends a beacon for a button press, unless one went out less than
+  /// [manualCooldown] ago. Then it returns how long to wait.
+  Future<Duration?> beaconManually() async {
+    if (_manualSending) return null;
+    if (_lastSentAt case final last?) {
+      final elapsed = _clock().difference(last);
+      // Negative if the device's clock was set back.
+      if (!elapsed.isNegative && elapsed < manualCooldown) {
+        return manualCooldown - elapsed;
+      }
+    }
+    _manualSending = true;
+    try {
+      await beaconNow();
+    } finally {
+      _manualSending = false;
+    }
+    return null;
+  }
+
   /// Send a beacon immediately. In auto/smart mode, also resets the timer.
   ///
   /// Position is obtained from the source configured in [StationSettingsService]:
@@ -275,6 +303,7 @@ class BeaconingService extends ChangeNotifier {
     final now = _clock();
     _lastBeaconAt = now;
     if (sent) {
+      _lastSentAt = now;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(keyLastBeacon, now.millisecondsSinceEpoch);
     }

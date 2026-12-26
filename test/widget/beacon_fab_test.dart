@@ -1,5 +1,5 @@
 /// Widget regression guard for [BeaconFAB] — pins the tap dispatch in each
-/// [BeaconMode], the long-press cooldown, and the "Xm ago" subtitle (issue #86).
+/// [BeaconMode], the manual cooldown, and the "Xm ago" subtitle (issue #86).
 ///
 /// Auto/smart taps must call [BeaconingService.startBeaconing] /
 /// [BeaconingService.stopBeaconing], **not** [BeaconingService.beaconNow] —
@@ -41,6 +41,9 @@ class _RecordingBeaconingService extends BeaconingService {
   bool _testIsActive;
 
   int beaconNowCalls = 0;
+
+  /// Returned by [beaconManually], which then doesn't send.
+  Duration? wait;
   int startCalls = 0;
   int stopCalls = 0;
 
@@ -53,6 +56,12 @@ class _RecordingBeaconingService extends BeaconingService {
   @override
   Future<void> beaconNow() async {
     beaconNowCalls++;
+  }
+
+  @override
+  Future<Duration?> beaconManually() async {
+    if (wait != null) return wait;
+    return super.beaconManually();
   }
 
   @override
@@ -93,17 +102,21 @@ Future<void> _pumpFab(
   required _RecordingBeaconingService service,
   DateTime? lastBeaconAt,
 }) async {
-  final callbacks = beaconFabCallbacksFor(service);
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
         body: Center(
-          child: BeaconFAB(
-            isBeaconing: service.isActive,
-            mode: service.mode,
-            lastBeaconAt: lastBeaconAt,
-            onTap: callbacks.onTap,
-            onLongPress: callbacks.onLongPress,
+          child: Builder(
+            builder: (context) {
+              final callbacks = beaconFabCallbacksFor(context, service);
+              return BeaconFAB(
+                isBeaconing: service.isActive,
+                mode: service.mode,
+                lastBeaconAt: lastBeaconAt,
+                onTap: callbacks.onTap,
+                onLongPress: callbacks.onLongPress,
+              );
+            },
           ),
         ),
       ),
@@ -183,35 +196,29 @@ void main() {
     });
   });
 
-  group('BeaconFAB long-press cooldown', () {
-    testWidgets(
-      'manual mode: second long-press inside 30s window is suppressed',
-      (tester) async {
+  group('BeaconFAB manual cooldown (#111)', () {
+    for (final (gesture, press) in [
+      ('tap', (WidgetTester t, Finder f) => t.tap(f)),
+      ('long press', (WidgetTester t, Finder f) => t.longPress(f)),
+    ]) {
+      testWidgets('a $gesture too soon says how long to wait', (tester) async {
         final svc = await _makeService(
           mode: BeaconMode.manual,
           isActive: false,
         );
         await _pumpFab(tester, service: svc);
 
-        await tester.longPress(find.byType(FloatingActionButton));
+        await press(tester, find.byType(FloatingActionButton));
         await tester.pumpAndSettle();
-
         expect(svc.beaconNowCalls, 1);
 
-        await tester.longPress(find.byType(FloatingActionButton));
+        svc.wait = const Duration(milliseconds: 11500);
+        await press(tester, find.byType(FloatingActionButton));
         await tester.pumpAndSettle();
-
-        expect(
-          svc.beaconNowCalls,
-          1,
-          reason: 'second long-press within 30s must be suppressed',
-        );
-        expect(
-          find.text('Please wait 30 seconds between manual beacons.'),
-          findsOneWidget,
-        );
-      },
-    );
+        expect(svc.beaconNowCalls, 1);
+        expect(find.textContaining('Try again in 12 seconds'), findsOneWidget);
+      });
+    }
   });
 
   group('BeaconFAB "Xm ago" subtitle', () {

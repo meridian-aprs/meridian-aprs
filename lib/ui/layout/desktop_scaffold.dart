@@ -21,6 +21,7 @@ import '../../services/message_service.dart';
 import '../../services/station_service.dart';
 import '../../services/station_settings_service.dart';
 import '../../theme/meridian_colors.dart';
+import '../widgets/beacon_fab.dart';
 import '../widgets/connection_nav_icon.dart';
 import '../utils/platform_route.dart';
 import '../widgets/meridian_wordmark.dart';
@@ -416,7 +417,7 @@ class _ConnectionStatusChip extends StatelessWidget {
 /// Compact beacon toolbar button for the desktop AppBar.
 ///
 /// Shows a filled icon when actively beaconing (auto/smart), a plain icon when
-/// idle or in manual mode. In manual mode tapping fires [BeaconingService.beaconNow];
+/// idle or in manual mode. In manual mode tapping sends one beacon ([sendManualBeacon]);
 /// in auto/smart mode tapping toggles [BeaconingService.startBeaconing] /
 /// [BeaconingService.stopBeaconing].
 class _BeaconToolbarButton extends StatelessWidget {
@@ -453,7 +454,7 @@ class _BeaconToolbarButton extends StatelessWidget {
       ),
       tooltip: tooltip,
       onPressed: svc.mode == BeaconMode.manual
-          ? svc.beaconNow
+          ? () => sendManualBeacon(context, svc)
           : isActive
           ? svc.stopBeaconing
           : svc.startBeaconing,

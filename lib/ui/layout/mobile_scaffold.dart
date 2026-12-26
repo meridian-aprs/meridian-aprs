@@ -418,7 +418,10 @@ class _MobileScaffoldState extends State<MobileScaffold> {
                                 !reg.all.any(
                                   (c) => c.beaconingEnabled && c.isConnected,
                                 );
-                            final callbacks = beaconFabCallbacksFor(beaconing);
+                            final callbacks = beaconFabCallbacksFor(
+                              ctx,
+                              beaconing,
+                            );
                             return BeaconFAB(
                               isBeaconing: beaconing.isActive,
                               mode: beaconing.mode,
