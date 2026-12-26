@@ -237,7 +237,10 @@ class _MobileScaffoldState extends State<MobileScaffold> {
                 const SizedBox(width: 4),
               ],
             )
-          : null,
+          // The other tabs bring their own app bar. This empty one fills the
+          // status bar area, so that a banner and the tab's app bar don't both
+          // leave room for it.
+          : AppBar(toolbarHeight: 0),
       bottomNavigationBar: Builder(
         builder: (context) {
           final unread = context.watch<MessageService>().totalUnread;
