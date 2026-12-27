@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
 import 'package:meridian_aprs/map/base_map.dart';
+import 'package:meridian_aprs/map/offline_areas.dart';
+import 'package:meridian_aprs/map/open_free_map.dart';
 import 'package:meridian_aprs/screens/map_screen.dart';
 import 'package:meridian_aprs/services/background_service_manager.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
@@ -26,6 +28,8 @@ import 'test_database.dart';
 Future<({StationService service, ConnectionRegistry registry})> pumpMapScreen(
   WidgetTester tester, {
   MeridianConnection? ble,
+  OpenFreeMap? map,
+  OfflineAreas? offlineAreas,
 }) async {
   // Below 600 px, so that MobileScaffold is selected.
   tester.view.physicalSize = const Size(400, 800);
@@ -92,6 +96,9 @@ Future<({StationService service, ConnectionRegistry registry})> pumpMapScreen(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<ThemeController>.value(value: themeController),
+        if (map != null) ChangeNotifierProvider<OpenFreeMap>.value(value: map),
+        if (offlineAreas != null)
+          ChangeNotifierProvider<OfflineAreas>.value(value: offlineAreas),
         ChangeNotifierProvider<StationService>.value(value: service),
         ChangeNotifierProvider<ConnectionRegistry>.value(value: registry),
         ChangeNotifierProvider<TxService>.value(value: txService),

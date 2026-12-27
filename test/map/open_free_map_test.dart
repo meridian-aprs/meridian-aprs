@@ -81,4 +81,60 @@ void main() {
     expect(OpenFreeMap.styleFor(Brightness.light), endsWith('/positron'));
     expect(OpenFreeMap.styleFor(Brightness.dark), endsWith('/dark'));
   });
+
+  group('offline', () {
+    tearDown(MapLibreNetwork.reset);
+
+    test('only: is remembered, and sends no request', () async {
+      final m = map(() => http.Response(_planet('x'), 200));
+      m.offlineOnly = true;
+      expect(MapLibreNetwork.offline, isTrue);
+      expect(m.offline, isTrue);
+      await m.checkConnection();
+      expect(requests, 0);
+
+      MapLibreNetwork.reset();
+      final restarted = map(() => throw '')..configure();
+      expect(restarted.offlineOnly, isTrue);
+      expect(MapLibreNetwork.offline, isTrue);
+      restarted.offlineOnly = false;
+      expect(MapLibreNetwork.offline, isFalse);
+      expect(restarted.offline, isFalse);
+    });
+
+    test('follows the connection, without asking too often', () async {
+      var now = DateTime(2026);
+      var up = true;
+      final m = OpenFreeMap(
+        prefs: prefs,
+        now: () => now,
+        client: MockClient((_) async {
+          requests++;
+          if (!up) throw http.ClientException('No network');
+          return http.Response(_planet('x'), 200);
+        }),
+      );
+      var changes = 0;
+      m.addListener(() => changes++);
+      await m.checkConnection();
+      expect(m.offline, isFalse);
+
+      up = false;
+      now = now.add(const Duration(seconds: 59));
+      await m.checkConnection();
+      expect(requests, 1);
+      now = now.add(const Duration(seconds: 1));
+      await m.checkConnection();
+      expect(m.offline, isTrue);
+
+      up = true;
+      now = now.add(const Duration(seconds: 9));
+      await m.checkConnection();
+      expect(requests, 2);
+      now = now.add(const Duration(seconds: 1));
+      await m.checkConnection();
+      expect(m.offline, isFalse);
+      expect(changes, 2);
+    });
+  });
 }

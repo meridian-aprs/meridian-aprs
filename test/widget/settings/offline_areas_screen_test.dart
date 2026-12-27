@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:maplibre/maplibre.dart' show OfflineResourceErrorReason;
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:maplibre/maplibre.dart'
+    show MapLibreNetwork, OfflineResourceErrorReason;
 import 'package:material_ui/material_ui.dart';
 import 'package:meridian_aprs/map/base_map.dart';
 import 'package:meridian_aprs/map/offline_areas.dart';
+import 'package:meridian_aprs/map/open_free_map.dart';
 import 'package:meridian_aprs/screens/settings/offline_areas_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,12 +31,21 @@ void main() {
     final areas = OfflineAreas(
       createManager: () async => manager,
       checkForNewData: () async => true,
+      storageSize: () async => 42000000,
       now: () => DateTime(2026, 12, 27),
     );
     addTearDown(areas.dispose);
+    addTearDown(MapLibreNetwork.reset);
+    final map = OpenFreeMap(
+      prefs: await SharedPreferences.getInstance(),
+      client: MockClient((_) async => http.Response('', 502)),
+    );
     await tester.pumpWidget(
-      ChangeNotifierProvider<OfflineAreas>.value(
-        value: areas,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<OfflineAreas>.value(value: areas),
+          ChangeNotifierProvider<OpenFreeMap>.value(value: map),
+        ],
         child: const MaterialApp(home: OfflineAreasScreen()),
       ),
     );
@@ -103,6 +116,44 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Stop'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('offline only stops a download and allows no other', (
+    tester,
+  ) async {
+    await pump(tester);
+    await choose(tester);
+    manager.report(3);
+    await tester.pump();
+    await tester.tap(find.text('Offline only'));
+    await tester.pumpAndSettle();
+    expect(MapLibreNetwork.offline, isTrue);
+    expect(manager.calls.last, 'cancel 1');
+    IconButton resume() => tester.widget(
+      find.ancestor(
+        of: find.byTooltip('Resume'),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(resume().onPressed, isNull);
+    await tester.tap(find.text('Save an area'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save this area'), findsNothing);
+
+    await tester.tap(find.text('Offline only'));
+    await tester.pumpAndSettle();
+    expect(resume().onPressed, isNotNull);
+  });
+
+  testWidgets('shows the storage used and clears browsing data', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.textContaining('42.0 MB'), findsOneWidget);
+    await tester.tap(find.text('Clear browsing'));
+    await tester.pumpAndSettle();
+    expect(manager.calls, ['clear']);
+    expect(find.text('Cleared. Saved areas are kept.'), findsOneWidget);
   });
 
   testWidgets('does not save an area over the limit', (tester) async {

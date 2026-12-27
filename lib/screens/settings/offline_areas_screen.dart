@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../map/offline_areas.dart';
+import '../../map/open_free_map.dart';
 import '../../ui/utils/confirm_dialog.dart';
 import '../../ui/utils/platform_route.dart';
 import 'offline_area_picker_screen.dart';
@@ -36,9 +37,24 @@ class _OfflineAreasScreenState extends State<OfflineAreasScreen> {
     }
   }
 
+  Future<void> _clear() async {
+    final messenger = ScaffoldMessenger.of(context);
+    String result;
+    try {
+      await context.read<OfflineAreas>().clearBrowsingData();
+      result = 'Cleared. Saved areas are kept.';
+    } on Object catch (e) {
+      debugPrint('Could not clear the browsing data: $e');
+      result = 'Could not clear the browsing data';
+    }
+    messenger.showSnackBar(SnackBar(content: Text(result)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final offline = context.watch<OfflineAreas>();
+    final map = context.watch<OpenFreeMap>();
+    final storage = offline.storageBytes;
     final areas = offline.areas;
     final id = offline.activeId;
     // A new area is listed once its download has begun and ended.
@@ -54,10 +70,22 @@ class _OfflineAreasScreenState extends State<OfflineAreasScreen> {
               'The rest of the map shows only main features.',
             ),
           ),
+          SwitchListTile.adaptive(
+            title: const Text('Offline only'),
+            subtitle: const Text('Maps use no data, only what is saved'),
+            value: map.offlineOnly,
+            onChanged: (value) {
+              map.offlineOnly = value;
+              if (value) unawaited(offline.stop());
+            },
+          ),
           ListTile(
             leading: const Icon(Symbols.add),
             title: const Text('Save an area'),
-            enabled: offline.loaded && id == null,
+            subtitle: map.offlineOnly
+                ? const Text('Turn off Offline only first')
+                : null,
+            enabled: offline.loaded && id == null && !map.offlineOnly,
             onTap: () => Navigator.of(
               context,
             ).push(buildPlatformRoute((_) => const OfflineAreaPickerScreen())),
@@ -93,6 +121,20 @@ class _OfflineAreasScreenState extends State<OfflineAreasScreen> {
               area: area,
               active: area.id == id,
             ),
+          if (storage != null) ...[
+            const Divider(),
+            ListTile(
+              title: const Text('Storage used by maps'),
+              subtitle: Text(
+                '${(storage / 1e6).toStringAsFixed(1)} MB. Includes up to '
+                'about 50 MB kept from browsing the map.',
+              ),
+              trailing: TextButton(
+                onPressed: id == null ? () => unawaited(_clear()) : null,
+                child: const Text('Clear browsing'),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -134,7 +176,8 @@ class _AreaTile extends StatelessWidget {
         ? offline.problem
         : null;
     final progress = offline.progress;
-    final idle = offline.activeId == null;
+    final canDownload =
+        offline.activeId == null && !context.watch<OpenFreeMap>().offlineOnly;
 
     final String status;
     if (active) {
@@ -177,7 +220,7 @@ class _AreaTile extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Symbols.download),
                     tooltip: 'Resume',
-                    onPressed: idle
+                    onPressed: canDownload
                         ? () => unawaited(offline.resume(area.id))
                         : null,
                   ),
@@ -190,7 +233,7 @@ class _AreaTile extends StatelessWidget {
                     if (area.ready)
                       PopupMenuItem(
                         value: _Action.update,
-                        enabled: idle,
+                        enabled: canDownload,
                         child: const Text('Update'),
                       ),
                     const PopupMenuItem(

@@ -10,8 +10,10 @@ import 'package:provider/provider.dart';
 import '../../core/packet/station.dart';
 import '../../core/transport/aprs_transport.dart' show ConnectionStatus;
 import '../../map/base_map.dart';
+import '../../map/offline_area_outlines.dart';
 import '../../services/station_service.dart';
 import '../utils/wx_data.dart';
+import '../widgets/offline_map_chip.dart';
 import '../widgets/station_info_sheet.dart';
 import 'map_render_data.dart';
 
@@ -126,6 +128,7 @@ class MeridianMap extends StatelessWidget {
             // debounced); the base map and the chrome around it do not (#51).
             BaseMap(
               overlays: [
+                const OfflineAreaOutlines.whenOffline(),
                 ValueListenableBuilder<MapRenderData>(
                   valueListenable: renderData,
                   builder: (_, data, _) => PolylineLayer(
@@ -155,27 +158,27 @@ class MeridianMap extends StatelessWidget {
             right: 0,
             child: Center(child: _ConnectingBanner()),
           ),
-        if (onNotConnectedTap != null || activeFilterLabel != null)
-          Positioned(
-            top: 12,
-            left: 12,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (onNotConnectedTap != null)
-                  _NotConnectedNudge(
-                    visible: !isAnyConnected,
-                    onTap: onNotConnectedTap!,
-                  ),
-                if (activeFilterLabel != null)
-                  _ActiveFilterChip(
-                    label: activeFilterLabel!,
-                    onTap: onActiveFilterTap,
-                  ),
-              ],
-            ),
+        Positioned(
+          top: 12,
+          left: 12,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (onNotConnectedTap != null)
+                _NotConnectedNudge(
+                  visible: !isAnyConnected,
+                  onTap: onNotConnectedTap!,
+                ),
+              if (activeFilterLabel != null)
+                _ActiveFilterChip(
+                  label: activeFilterLabel!,
+                  onTap: onActiveFilterTap,
+                ),
+              OfflineMapChip(mapController: mapController),
+            ],
           ),
+        ),
         // Count + weather chips depend on per-packet render state. They live in
         // the outer Stack (so the chip's Positioned stays a direct Stack child),
         // but their content rebuilds only via these leaf ValueListenableBuilders.

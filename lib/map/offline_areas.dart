@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:maplibre/maplibre.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../core/connection/lat_lng_box.dart';
 import 'open_free_map.dart';
@@ -51,6 +53,27 @@ class OfflineArea {
   /// Whether all of it can be shown offline. An update that did not finish
   /// leaves it so, with some of the older data.
   final bool ready;
+
+  /// Whether any of it lies within [other]. Either may pass ±180.
+  bool overlaps(LatLngBox other) =>
+      box.south < other.north &&
+      box.north > other.south &&
+      [-360, 0, 360].any(
+        (turn) => box.west + turn < other.east && box.east + turn > other.west,
+      );
+}
+
+/// The size of the file that MapLibre keeps all maps in.
+Future<int> _databaseSize() async {
+  final directory = await getApplicationSupportDirectory();
+  var total = 0;
+  await for (final entry in directory.list()) {
+    if (entry is File &&
+        entry.uri.pathSegments.last.startsWith('maplibre_native.db')) {
+      total += await entry.length();
+    }
+  }
+  return total;
 }
 
 enum OfflineAreaProblem {
@@ -80,11 +103,13 @@ class OfflineAreas extends ChangeNotifier {
     required Future<bool> Function() checkForNewData,
     Future<OfflineManager> Function() createManager =
         OfflineManager.createInstance,
+    Future<int> Function() storageSize = _databaseSize,
     this.stallCheck = const Duration(seconds: 10),
     this.styles = const [OpenFreeMap.lightStyle, OpenFreeMap.darkStyle],
     DateTime Function() now = DateTime.now,
   }) : _checkForNewData = checkForNewData,
        _createManager = createManager,
+       _storageSize = storageSize,
        _now = now;
 
   /// OpenFreeMap's limits for one download (ADR-078).
@@ -93,6 +118,7 @@ class OfflineAreas extends ChangeNotifier {
 
   final Future<bool> Function() _checkForNewData;
   final Future<OfflineManager> Function() _createManager;
+  final Future<int> Function() _storageSize;
   final List<String> styles;
 
   /// How often to look for a stalled download. Six quiet checks in a row stop
@@ -113,6 +139,14 @@ class OfflineAreas extends ChangeNotifier {
   bool get loaded => _loaded;
   bool _loaded = false;
 
+  /// The disk space of all maps, saved and browsed, or null if not known.
+  ///
+  /// MapLibre keeps up to 50 MB from browsing. That can't be set here: its
+  /// limit applies only to the manager that sets it, not to maps, as
+  /// tool/map/map_cache_test.dart shows.
+  int? get storageBytes => _storageBytes;
+  int? _storageBytes;
+
   /// The area that is downloading. Only one does at a time.
   String? get activeId => _activeId;
   String? _activeId;
@@ -132,6 +166,14 @@ class OfflineAreas extends ChangeNotifier {
   String? _problemId;
 
   _Run? _run;
+
+  Future<void>? _firstLoad;
+
+  /// Reads the areas for a first display on the map, where a failure is not
+  /// worth a message.
+  Future<void> loadOnce() => _firstLoad ??= load().catchError(
+    (Object e) => debugPrint('OfflineAreas: could not read the areas: $e'),
+  );
 
   Future<void> load() async {
     final manager = await _offline;
@@ -164,9 +206,26 @@ class OfflineAreas extends ChangeNotifier {
       );
     }
     areas.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    await _readStorage();
     _regions = regions;
     _areas = areas;
     _loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> _readStorage() async {
+    try {
+      _storageBytes = await _storageSize();
+    } on Object catch (e) {
+      debugPrint('OfflineAreas: could not read the storage size: $e');
+      _storageBytes = null;
+    }
+  }
+
+  /// Deletes what was kept from browsing, and no saved areas.
+  Future<void> clearBrowsingData() async {
+    await (await _offline).clearAmbientCache();
+    await _readStorage();
     notifyListeners();
   }
 

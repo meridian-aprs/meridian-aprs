@@ -14,12 +14,14 @@ import '../config/app_version.dart';
 /// by URL, so an area downloaded for offline use would disappear when the map
 /// picked up a newer version (#189). MapLibre therefore only ever sees
 /// [stableTiles]; the version is filled in when a tile is requested.
-class OpenFreeMap {
+class OpenFreeMap extends ChangeNotifier {
   OpenFreeMap({
     required SharedPreferences prefs,
     http.Client? client,
     this.host = 'https://tiles.openfreemap.org',
+    DateTime Function() now = DateTime.now,
   }) : _prefs = prefs,
+       _now = now,
        _client = client;
 
   static const lightStyle = 'https://tiles.openfreemap.org/styles/positron';
@@ -29,12 +31,14 @@ class OpenFreeMap {
   static const maxTileZoom = 14;
 
   static const _versionKey = 'openfreemap_data_version';
+  static const _offlineOnlyKey = 'map_offline_only';
 
   static String styleFor(Brightness brightness) =>
       brightness == Brightness.dark ? darkStyle : lightStyle;
 
   final SharedPreferences _prefs;
   final http.Client? _client;
+  final DateTime Function() _now;
   final String host;
 
   String get _planet => '$host/planet';
@@ -45,6 +49,41 @@ class OpenFreeMap {
   String get stableTiles => '$_stablePrefix{z}/{x}/{y}.pbf';
 
   Future<String?>? _version;
+
+  /// The user's choice that maps use no data, only what is saved.
+  bool get offlineOnly => _prefs.getBool(_offlineOnlyKey) ?? false;
+  set offlineOnly(bool value) {
+    if (value == offlineOnly) return;
+    unawaited(_prefs.setBool(_offlineOnlyKey, value));
+    MapLibreNetwork.offline = value;
+    notifyListeners();
+  }
+
+  /// Whether maps can show only what is saved, by choice or because the map
+  /// server could not be reached.
+  bool get offline => offlineOnly || !_reachable;
+  bool _reachable = true;
+
+  void _setReachable(bool value) {
+    if (value == _reachable) return;
+    _reachable = value;
+    notifyListeners();
+  }
+
+  DateTime? _checkedAt;
+
+  /// Finds out whether the server can be reached, unless that was done
+  /// recently. Meant to be called while the user moves the map: a timer would
+  /// drain the battery of someone away from any network.
+  Future<void> checkConnection() async {
+    if (offlineOnly) return;
+    final wait = _reachable
+        ? const Duration(minutes: 1)
+        : const Duration(seconds: 10);
+    final last = _checkedAt;
+    if (last != null && _now().difference(last).abs() < wait) return;
+    await checkForNewData();
+  }
 
   /// Applies to every map and offline download. Call before the first map,
   /// which takes the user agent when it starts.
@@ -61,6 +100,7 @@ class OpenFreeMap {
       callback: (_) => ResourceResponse.bytes(tileJson()),
     );
     MapLibreNetwork.requestTransform = transform;
+    MapLibreNetwork.offline = offlineOnly;
   }
 
   /// Describes the tiles to MapLibre, in place of OpenFreeMap's own TileJSON.
@@ -95,6 +135,7 @@ class OpenFreeMap {
 
   /// The current data version, or the last one seen when it can't be loaded.
   Future<String?> _loadVersion() async {
+    _checkedAt = _now();
     final last = _prefs.getString(_versionKey);
     final client = _client ?? http.Client();
     try {
@@ -103,6 +144,7 @@ class OpenFreeMap {
           .timeout(const Duration(seconds: 5));
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       final tiles = (json['tiles'] as List).first as String;
+      _setReachable(true);
       final version = RegExp(r'/planet/([^/{}]+)/\{z\}').firstMatch(tiles)?[1];
       if (version == null) return last;
       if (version != last) {
@@ -113,6 +155,7 @@ class OpenFreeMap {
     } on Object catch (e) {
       debugPrint('OpenFreeMap: could not load the data version: $e');
       _version = null; // Try again with the next tile.
+      _setReachable(false);
       return last;
     } finally {
       if (_client == null) client.close();

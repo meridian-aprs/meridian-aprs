@@ -388,6 +388,7 @@ Future<void> main() async {
         ChangeNotifierProvider<InAppBannerController>.value(
           value: bannerController,
         ),
+        ChangeNotifierProvider<OpenFreeMap>.value(value: openFreeMap),
         if (offlineAreas != null)
           ChangeNotifierProvider<OfflineAreas>.value(value: offlineAreas),
         if (iosBackgroundService != null)
