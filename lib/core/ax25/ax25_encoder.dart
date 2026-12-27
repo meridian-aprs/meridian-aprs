@@ -30,11 +30,37 @@ class Ax25Encoder {
   // Public API
   // -------------------------------------------------------------------------
 
+  /// The path of an APRS transmission that doesn't choose its own.
+  static const defaultDigipeaterPath = ['WIDE1-1', 'WIDE2-1'];
+
+  /// Converts a TNC2 line (`SOURCE>DEST,PATH:info`), the form APRS-IS uses, to
+  /// the bytes of an AX.25 frame. Returns null when it isn't one.
+  ///
+  /// Only the source and the info field are taken from [line]. An empty
+  /// [digipeaterPath] means [defaultDigipeaterPath].
+  static Uint8List? fromTnc2Line(String line, {List<String>? digipeaterPath}) {
+    final sourceEnd = line.indexOf('>');
+    final headerEnd = line.indexOf(':');
+    if (sourceEnd < 0 || headerEnd <= sourceEnd) return null;
+
+    final source = line.substring(0, sourceEnd).trim().split('-');
+    return encodeUiFrame(
+      buildAprsFrame(
+        sourceCallsign: source[0],
+        sourceSsid: source.length > 1 ? int.tryParse(source[1]) ?? 0 : 0,
+        infoField: line.substring(headerEnd + 1),
+        digipeaterAliases: digipeaterPath == null || digipeaterPath.isEmpty
+            ? defaultDigipeaterPath
+            : digipeaterPath,
+      ),
+    );
+  }
+
   /// Builds an [Ax25Frame] for an APRS transmission.
   ///
   /// [infoField] is the raw APRS info string (everything after the `:`
   /// separator in an APRS-IS line, i.e. the DTI + data body).
-  /// [digipeaterAliases] defaults to `['WIDE1-1', 'WIDE2-1']`.
+  /// [digipeaterAliases] defaults to [defaultDigipeaterPath].
   ///
   /// Throws [ArgumentError] when a callsign or alias isn't ASCII: an address
   /// has 7 bits per character, so it would go out as a different one.
@@ -42,7 +68,7 @@ class Ax25Encoder {
     required String sourceCallsign,
     required int sourceSsid,
     required String infoField,
-    List<String> digipeaterAliases = const ['WIDE1-1', 'WIDE2-1'],
+    List<String> digipeaterAliases = defaultDigipeaterPath,
   }) {
     for (final address in [sourceCallsign, ...digipeaterAliases]) {
       if (address.codeUnits.any((c) => c > 0x7F)) {
