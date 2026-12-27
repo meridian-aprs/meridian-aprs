@@ -367,51 +367,59 @@ class _ConnectionTile extends StatelessWidget {
           width: selected ? 2 : 1,
         ),
       ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              loading
-                  ? SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    )
-                  : Icon(
-                      icon,
-                      size: 32,
-                      color: onTap == null
-                          ? colorScheme.onSurfaceVariant.withValues(alpha: 0.4)
-                          : colorScheme.onSurfaceVariant,
-                    ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                loading
+                    ? SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : Icon(
+                        icon,
+                        size: 32,
                         color: onTap == null
-                            ? colorScheme.onSurface.withValues(alpha: 0.4)
-                            : colorScheme.onSurface,
+                            ? colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.4,
+                              )
+                            : colorScheme.onSurfaceVariant,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: onTap == null
+                              ? colorScheme.onSurface.withValues(alpha: 0.4)
+                              : colorScheme.onSurface,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

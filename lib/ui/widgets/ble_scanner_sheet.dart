@@ -291,6 +291,7 @@ class _BleScannerSheetState extends State<BleScannerSheet> {
               if (widget.onBack != null && widget.showBackButton)
                 IconButton(
                   icon: const Icon(Icons.arrow_back),
+                  tooltip: 'Back',
                   onPressed: widget.onBack,
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,

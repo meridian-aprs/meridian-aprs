@@ -106,10 +106,13 @@ class MessageActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (onCancel == null && onResend == null) return child;
-    return GestureDetector(
-      onLongPressStart: (d) => _showMenu(context, d.globalPosition),
-      onSecondaryTapUp: (d) => _showMenu(context, d.globalPosition),
-      child: child,
+    return Semantics(
+      onLongPressHint: 'show actions',
+      child: GestureDetector(
+        onLongPressStart: (d) => _showMenu(context, d.globalPosition),
+        onSecondaryTapUp: (d) => _showMenu(context, d.globalPosition),
+        child: child,
+      ),
     );
   }
 }

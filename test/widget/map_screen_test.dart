@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:meridian_aprs/core/connection/meridian_connection.dart';
 import 'package:meridian_aprs/ui/widgets/aprs_symbol_widget.dart';
 import 'package:meridian_aprs/ui/widgets/station_info_sheet.dart';
@@ -27,7 +28,7 @@ void main() {
 
     await tester.tap(
       find.descendant(
-        of: find.byTooltip('W1AW'),
+        of: find.byWidgetPredicate((w) => w is Tooltip && w.message == 'W1AW'),
         matching: find.byType(AprsSymbolWidget),
       ),
     );

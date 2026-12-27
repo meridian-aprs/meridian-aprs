@@ -230,7 +230,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: showBackButton
-            ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: _back)
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back),
+                tooltip: 'Back',
+                onPressed: _back,
+              )
             : null,
         title: isWelcome
             ? null

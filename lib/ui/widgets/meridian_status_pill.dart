@@ -73,15 +73,6 @@ class _MeridianStatusPillState extends State<MeridianStatusPill>
     super.dispose();
   }
 
-  static String _stateLabel(ConnectionStatus s) => switch (s) {
-    ConnectionStatus.connected => 'Connected',
-    ConnectionStatus.connecting => 'Connecting',
-    ConnectionStatus.reconnecting => 'Reconnecting',
-    ConnectionStatus.waitingForDevice => 'Searching\u2026',
-    ConnectionStatus.disconnected => 'Disconnected',
-    ConnectionStatus.error => 'Error',
-  };
-
   Color _dotColor() {
     if (widget.warning != null) return MeridianColors.warning;
     switch (widget.status) {
@@ -111,10 +102,10 @@ class _MeridianStatusPillState extends State<MeridianStatusPill>
     );
 
     return Semantics(
-      label:
-          'Connection status: ${widget.warning ?? widget.label} — '
-          '${_stateLabel(widget.status)}',
+      label: 'Connection status: ${widget.warning ?? widget.label}',
       button: widget.onTap != null,
+      onTap: widget.onTap,
+      excludeSemantics: true,
       child: InkWell(
         onTap: widget.onTap,
         borderRadius: BorderRadius.circular(20),
