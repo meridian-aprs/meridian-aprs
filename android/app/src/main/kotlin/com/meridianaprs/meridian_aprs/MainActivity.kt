@@ -156,7 +156,7 @@ class MainActivity : FlutterActivity() {
         )
 
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID_MESSAGES)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setStyle(style)
             .setContentIntent(tapPi)
             .setDeleteIntent(dismissedPi)

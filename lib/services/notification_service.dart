@@ -177,7 +177,7 @@ class NotificationService extends ChangeNotifier {
 
   Future<void> _initMobileNotifications() async {
     const androidSettings = AndroidInitializationSettings(
-      '@mipmap/ic_launcher',
+      '@drawable/ic_notification',
     );
     final darwinSettings = DarwinInitializationSettings(
       requestAlertPermission: false,

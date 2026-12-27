@@ -54,6 +54,10 @@ class _DefaultForegroundServiceApi implements ForegroundServiceApi {
     serviceId: serviceId,
     notificationTitle: notificationTitle,
     notificationText: notificationText,
+    // Without this it uses the launcher icon.
+    notificationIcon: const NotificationIcon(
+      metaDataName: 'com.meridianaprs.NOTIFICATION_ICON',
+    ),
     callback: callback,
   );
 
