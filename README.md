@@ -125,10 +125,10 @@ flutter build linux        # Linux
 
 | Milestone | Status |
 |-----------|--------|
-| v0.1 – v0.19 — Foundation through performance | ✅ Complete |
-| v0.20 — BLE plugin replacement (GPL-compatible) | 🔜 Next |
-| v0.21 — Classic Bluetooth SPP | 🔜 Planned |
-| v0.22 — Polish & accessibility | 🔜 Planned |
+| v0.1 – v0.20 — Foundation through BLE plugin replacement | ✅ Complete |
+| v0.21 — Classic Bluetooth SPP | ✅ Android (desktop deferred) |
+| v0.22 — Polish & accessibility | ✅ Complete |
+| v0.23 — Offline maps | 🔜 Next |
 | v1.0 — Launch (signing, store submission) | 🔜 Planned |
 
 This is a highlights view. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full milestone breakdown.

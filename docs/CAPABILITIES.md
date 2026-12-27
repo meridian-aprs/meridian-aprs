@@ -4,7 +4,7 @@ A consolidated reference of what Meridian can do today, organized by user-facing
 
 > **Maintenance:** This document is generated and maintained by Claude Code as part of milestone close-out. When a milestone changes user-visible capabilities or platform behavior, update this file alongside `ROADMAP.md` and `DECISIONS.md`. Source of truth is the codebase, not aspiration — partially implemented or untested capabilities are flagged explicitly.
 
-**Last updated:** 2026-05-31 (telemetry definitions shipped — PARM/UNIT/EQNS/BITS decoded into `TelemetryDefinitionPacket`, accumulated per station by the drift-backed `TelemetryService`, ADR-070; labelled/scaled `T#` channels in the detail sheet)
+**Last updated:** 2026-12-27 (v0.22 close-out — screen-reader labels, platform-style controls, messaging / APRS-IS / TNC reliability fixes)
 
 ---
 
@@ -174,7 +174,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 - **Layered defences for APRS-IS background RX (Android):** read-side idle watchdog, `SO_KEEPALIVE`, FGS heartbeat, 30 s background reconnect (ADR-061, Issue #76)
 - **APRS-IS auto-reconnect (all native platforms):** drops and failed launch-time connects are retried with 2–30 s backoff until the user disconnects (ADR-076)
 - **APRS-IS login check:** when the server answers `unverified` to a licensed login, the status pill and Connection screen warn that nothing sent is being accepted
-- **Background notifications:** delivered while app is backgrounded on Android, iOS, macOS; ✅ Android, ⚠ Issue #76 active for some APRS-IS scenarios
+- **Background notifications:** delivered while app is backgrounded on Android, iOS, macOS; on Android, only while the foreground service survives (#100)
 - **Live Activity (iOS):** structurally implemented; ⚠ requires App Group `group.com.meridianaprs.meridianAprs` setup in Apple Developer Portal before functioning (v1.0 task #47)
 
 ---
@@ -218,8 +218,8 @@ Three-tier platform-adaptive theme system.
 - **Wordmark** has horizontal and stacked layouts; mono variants explicit / fixed
 - **Responsive layout** at 600 px and 1024 px breakpoints — `MobileScaffold`, `TabletScaffold`, `DesktopScaffold` (ADR-011)
 - **Bottom-sheet patterns** via `MeridianBottomSheet`; status pill via `MeridianStatusPill`, on every phone tab with the Settings button (on Connection, only the button)
-- **Screen readers:** map markers, clusters, the beacon button, the connection status and other custom controls have labels, and incoming message banners are announced
-- **Adaptive widgets** — `Switch.adaptive`, `CircularProgressIndicator.adaptive`; full audit pending (v0.22 #62)
+- **Screen readers:** map markers, clusters, the beacon button, the connection status and other custom controls have labels, and incoming message banners are announced. Not yet validated with TalkBack or VoiceOver
+- **Adaptive widgets** — sliders, switches, spinners, and confirmation dialogs use the platform's style; dialogs with text fields stay Material on iOS. Not yet validated on a physical iPhone (#92)
 - **iOS routing** — `buildPlatformRoute<T>()` switches `CupertinoPageRoute` vs `MaterialPageRoute` (ADR-028)
 
 ---
@@ -316,14 +316,14 @@ Y = supported, P = partial / pending validation, — = not supported.
 
 ## 14. Open Issues with Active User Impact
 
-- **#76 Android background APRS-IS RX** — layered defences in place (ADR-061); ongoing observation. Symptom: silent stalls in APRS-IS read after long backgrounding.
+- **#100 Android overnight background operation** — Android can kill the foreground service after several hours, which stops background receive and beaconing until the app is reopened. Mitigations scheduled for v1.0.
 
 ---
 
 ## 15. Reference Inventory
 
 - **Architecture overview:** `docs/ARCHITECTURE.md`
-- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-070)
+- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-077)
 - **Roadmap:** `docs/ROADMAP.md`
 - **Future features:** `docs/FUTURE_FEATURES.md`
 - **Theming strategy:** `docs/THEME_PLATFORM_STRATEGY.md`
