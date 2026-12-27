@@ -2345,6 +2345,10 @@ with the light and dark styles.
   support directory). We do not define a tile format.
 - The app enforces OpenFreeMap's download limits, since the package has none, and sends a User-Agent that names
   the app.
+- MapLibre never sees the data version that OpenFreeMap puts in its tile URLs. It saves tiles by URL, so an area
+  would fail to draw offline once the map had picked up a newer version (#189, reproduced with a local server).
+  The app serves its own TileJSON with a fixed URL and fills in the version on each request. That fixed URL must
+  never change, since downloaded areas are saved under it.
 - Web shows the online map only. MapLibre has no offline areas there.
 
 Rejected: staying on Stadia with a 100 MB cap on mobile, and asking users to supply their own PMTiles file.
@@ -2357,6 +2361,6 @@ Rejected: staying on Stadia with a 100 MB cap on mobile, and asking users to sup
   host the tiles ourselves.
 - `maplibre` and `flutter_map_maplibre` are pre-1.0, so upgrades may break things.
 - The map image trails the camera by a frame or two while moving, so overlays are drawn inside the map layer.
-- Tile URLs contain the data version, so a newer version probably hides areas downloaded before it. #189
-  settles this before the download screens are built, and this ADR will be amended with the answer.
+- Areas keep the data they were downloaded with until the user refreshes them.
+- The style also names its icon set by version. If that changes, an old area may lose icons, but not the map.
 - Not yet checked: iOS, macOS, Windows, Linux, and older Android phones.
