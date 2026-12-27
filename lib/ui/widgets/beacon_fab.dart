@@ -12,13 +12,14 @@ import '../../theme/meridian_colors.dart';
 ///
 /// This dispatch is the regression-prone part of the FAB UX (#86): in
 /// `auto` / `smart` modes a tap must start or stop the timed/SmartBeaconing
-/// loop, **never** trigger a one-shot [BeaconingService.beaconNow]. Encoded
+/// loop, **never** trigger a one-shot beacon. Encoded
 /// here so the same logic is exercised by both [MobileScaffold] and the
 /// widget test in `test/widget/beacon_fab_test.dart`.
 ({Future<void> Function() onTap, Future<void> Function()? onLongPress})
-beaconFabCallbacksFor(BeaconingService beaconing) {
+beaconFabCallbacksFor(BuildContext context, BeaconingService beaconing) {
   if (beaconing.mode == BeaconMode.manual) {
-    return (onTap: beaconing.beaconNow, onLongPress: beaconing.beaconNow);
+    Future<void> send() => sendManualBeacon(context, beaconing);
+    return (onTap: send, onLongPress: send);
   }
   return (
     onTap: beaconing.isActive
@@ -26,6 +27,27 @@ beaconFabCallbacksFor(BeaconingService beaconing) {
         : beaconing.startBeaconing,
     onLongPress: null,
   );
+}
+
+/// Sends a beacon for a button press, or says how long to wait before the next.
+Future<void> sendManualBeacon(
+  BuildContext context,
+  BeaconingService beaconing,
+) async {
+  final wait = await beaconing.beaconManually();
+  if (wait == null || !context.mounted) return;
+  final seconds = (wait.inMilliseconds / 1000).ceil();
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(
+          'You just sent a beacon. Try again in $seconds '
+          '${seconds == 1 ? 'second' : 'seconds'}.',
+        ),
+        duration: const Duration(seconds: 3),
+      ),
+    );
 }
 
 /// A large FAB that represents the beacon transmit action.
@@ -68,7 +90,6 @@ class _BeaconFABState extends State<BeaconFAB>
   late final Animation<double> _scaleAnim;
 
   Timer? _agoTimer;
-  DateTime? _lastLongPress;
   bool _isSending = false;
 
   @override
@@ -133,35 +154,18 @@ class _BeaconFABState extends State<BeaconFAB>
     return '${diff.inHours}h ago';
   }
 
-  Future<void> _handleTap() async {
+  Future<void> _handleTap() => _run(widget.onTap);
+
+  Future<void> _handleLongPress() async {
+    if (widget.onLongPress case final action?) await _run(action);
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
     if (_isSending) return;
     HapticFeedback.mediumImpact();
     setState(() => _isSending = true);
     try {
-      await widget.onTap();
-    } finally {
-      if (mounted) setState(() => _isSending = false);
-    }
-  }
-
-  Future<void> _handleLongPress() async {
-    if (widget.onLongPress == null || _isSending) return;
-    final now = DateTime.now();
-    if (_lastLongPress != null &&
-        now.difference(_lastLongPress!) < const Duration(seconds: 30)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please wait 30 seconds between manual beacons.'),
-          duration: Duration(seconds: 3),
-        ),
-      );
-      return;
-    }
-    _lastLongPress = now;
-    HapticFeedback.mediumImpact();
-    setState(() => _isSending = true);
-    try {
-      await widget.onLongPress!();
+      await action();
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
