@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
+import 'package:maplibre/maplibre.dart' show OfflineManager;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,6 +32,7 @@ import 'database/daos/station_dao.dart';
 import 'database/daos/telemetry_definition_dao.dart';
 import 'database/database_provider.dart';
 import 'database/meridian_database.dart';
+import 'map/offline_areas.dart';
 import 'map/open_free_map.dart';
 import 'screens/map_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
@@ -293,7 +295,10 @@ Future<void> main() async {
   await notificationService.initialize();
 
   // Before the first map, which takes these settings when it starts.
-  OpenFreeMap(prefs: prefs).configure();
+  final openFreeMap = OpenFreeMap(prefs: prefs)..configure();
+  final offlineAreas = OfflineManager.isSupported
+      ? OfflineAreas(checkForNewData: openFreeMap.checkForNewData)
+      : null;
 
   final bgServiceManager = BackgroundServiceManager(
     registry: registry,
@@ -383,6 +388,8 @@ Future<void> main() async {
         ChangeNotifierProvider<InAppBannerController>.value(
           value: bannerController,
         ),
+        if (offlineAreas != null)
+          ChangeNotifierProvider<OfflineAreas>.value(value: offlineAreas),
         if (iosBackgroundService != null)
           ChangeNotifierProvider<IosBackgroundService>.value(
             value: iosBackgroundService,

@@ -6,9 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../../map/offline_areas.dart';
 import '../../../services/station_service.dart';
 import '../../../ui/utils/distance_formatter.dart';
+import '../../../ui/utils/platform_route.dart';
 import '../advanced_mode_controller.dart';
+import '../offline_areas_screen.dart';
 import '../widgets/section_header.dart';
 
 enum _DistanceUnit { metric, imperial }
@@ -209,6 +212,18 @@ class MapSettingsContent extends StatelessWidget {
             onTap: () => _showWxAgeDialog(context, stations),
           ),
         ],
+
+        // Not on web, which can't save maps.
+        if (context.read<OfflineAreas?>() != null)
+          ListTile(
+            title: const Text('Offline maps'),
+            subtitle: const Text('Save areas for use without a network'),
+            leading: const Icon(Symbols.download),
+            trailing: const Icon(Symbols.chevron_right),
+            onTap: () => Navigator.of(
+              context,
+            ).push(buildPlatformRoute((_) => const OfflineAreasScreen())),
+          ),
 
         const SizedBox(height: 16),
       ],

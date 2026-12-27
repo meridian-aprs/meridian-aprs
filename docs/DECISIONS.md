@@ -2362,5 +2362,8 @@ Rejected: staying on Stadia with a 100 MB cap on mobile, and asking users to sup
 - `maplibre` and `flutter_map_maplibre` are pre-1.0, so upgrades may break things.
 - The map image trails the camera by a frame or two while moving, so overlays are drawn inside the map layer.
 - Areas keep the data they were downloaded with until the user refreshes them.
+- Updating an area does not put it at risk: until new data arrives, MapLibre still draws the old data offline.
+- MapLibre reports nothing when the disk is full, and waits forever. The app stops a download that has been
+  silent for a minute.
 - The style also names its icon set by version. If that changes, an old area may lose icons, but not the map.
 - Not yet checked: iOS, macOS, Windows, Linux, and older Android phones.

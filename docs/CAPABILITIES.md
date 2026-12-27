@@ -89,7 +89,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 |---|---|
 | Rendering | `flutter_map` 8.x with a MapLibre vector layer (`BaseMap`, ADR-078); needs iOS 15, macOS 14.3, or a Vulkan 1.1 driver on Windows and Linux |
 | Map source | OpenFreeMap (`positron` / `dark`); no API key |
-| Offline areas | Not implemented (planned v0.23, #190) |
+| Offline areas | Settings → Map → Offline maps: save what the map shows under a name, stop and resume, update, delete. Up to 3,000 tiles and 50 MB per area, both themes included. Not on web |
 | Station rendering | One marker per station; APRS symbol via `AprsSymbolWidget` (Material icons today; sprite sheet at v1.0) |
 | Marker clustering | Not implemented (deferred) |
 | Track history | Per-station `TimestampedPosition` list (capped 500); polylines rendered, time-window-bounded |
@@ -248,7 +248,7 @@ Master/detail Scaffold at ≥ 840 dp; push-nav at < 840 dp (ADR-053). Ten catego
 | My Station | Callsign, SSID, symbol, comment, location, licensed status |
 | Beaconing | Mode, interval, SmartBeaconing parameters |
 | Connections | Per-transport configuration; APRS-IS server override; APRS-IS filter preset |
-| Map | Time filter window, show-tracks toggle, tile-provider selector |
+| Map | Distance units, weather overlay, offline maps |
 | Notifications | Per-channel enabled / sound / vibration |
 | Messaging | `showOtherSsids`, `notifyOtherSsids` cross-SSID toggles |
 | History | Track-history retention controls |
@@ -280,7 +280,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 | Inline reply from notification | Y | Y | — | — | — | — |
 | Dynamic Color | Y (Android 12+) | — | — | — | — | — |
 | Map (online tiles) | Y | Y | Y | Y | Y | Y |
-| Map (offline tiles) | Planned v0.23 | Planned v0.23 | Planned v0.23 | Planned v0.23 | Planned v0.23 | — |
+| Map (offline areas) | P | P | P | P | P | — |
 | Secure credential storage | Y | Y | Y | Y | Y | P (no hardware element) |
 
 ---
@@ -289,7 +289,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 
 ### Tracked, planned, deferred
 - **Classic Bluetooth SPP (desktop)** — Linux/Windows/macOS deferred to a follow-on phase (Android shipped v0.21)
-- **Offline maps** — v0.23
+- **Offline maps** — areas can be saved; the screens are not yet validated on a device. Outlines on the main map and an offline-only setting are planned for v0.23 (#191)
 - **TCP KISS TNC** — `FUTURE_FEATURES.md`
 - **Inter-app API** — `FUTURE_FEATURES.md`
 - **NMEA-GPS bridge** for radios with internal TNCs — `FUTURE_FEATURES.md`
