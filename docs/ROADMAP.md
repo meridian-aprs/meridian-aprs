@@ -27,7 +27,7 @@ Each milestone represents a shippable increment with a focused scope. Features d
 | v0.19 — Performance | Performance pass — Selector adoption, MapScreen rebuild fix, ListView hygiene, SQLite spike, battery / memory / throughput baselines | ✅ Complete |
 | v0.20 — BLE Plugin Replacement | Replaced `flutter_blue_plus` with `universal_ble` (BSD-3-Clause) behind the `BleDeviceAdapter` seam (#114, ADR-068) | ✅ Complete |
 | v0.21 — Classic Bluetooth SPP | Classic Bluetooth SPP transport for KISS TNCs (ADR-069). Android shipped & hardware-validated on a TH-D75; desktop (Linux/Windows/macOS) carried forward to a follow-on phase; iOS excluded by platform restriction | ✅ Android shipped |
-| v0.22 — Polish & A11y | Pre-launch polish — accessibility audit, iOS adaptive widget consistency, screen refactors, remaining widget tests | — |
+| v0.22 — Polish & A11y | Pre-launch polish — accessibility audit, iOS adaptive widget consistency, screen refactors, remaining widget tests; messaging / APRS-IS / TNC reliability fixes | ✅ Complete |
 | v0.23 — Offline Maps | Offline tile caching for portable / field / SAR use without cell service, layered onto the existing `MeridianTileProvider` abstraction | — |
 | v1.0 — Launch | Final release pipeline — Android signing, iOS App Group, release-build CI, physical-device validation, tocall bump, store submission | — |
 
@@ -239,30 +239,37 @@ Not a numbered milestone — a focused protocol-decoding effort delivered in two
 
 ---
 
-### v0.22 — Polish & A11y
+### v0.22 — Polish & A11y ✅ Complete
 
-Pre-launch polish. The same surfaces being touched for accessibility and adaptive-widget cleanup are the ones that need pinning widget tests, so this milestone co-locates all three.
+Pre-launch polish, plus a reliability pass over messaging, APRS-IS, and the TNC connections.
 
-- Semantics audit — only 3 annotations exist in the codebase today; pass over all interactive widgets (#61)
-- Adaptive widget consistency — `Switch.adaptive` / `CircularProgressIndicator.adaptive` etc. across iOS-rendered surfaces (#62)
-- MapScreen helper extraction — `MapScreen.build()` is ~380 lines; extract helpers (#65)
-- Widget tests — one-per-screen pass for PacketLogScreen, ConnectionScreen, MapScreen, Settings, Messaging tabs (#91, sibling of #86 in v0.18)
+Planned scope:
+
+- ✅ Screen-reader pass — labels on map markers, clusters, the beacon button, connection status, and icon-only buttons; message banners are announced (#61). Not yet tried with TalkBack or VoiceOver
+- ✅ Adaptive widget consistency — sliders, switches, spinners, and confirmation dialogs follow the platform; a test guards against regressions (#62). Not yet seen on an iPhone (#92)
+- ✅ MapScreen helper extraction — `build()` went from ~380 lines to ~90 (#65)
+- ✅ Widget tests — map, packet log, connection, settings, and messaging screens (#91)
+
+Added along the way:
+
+- **Messaging** — repeat ACKs and time-windowed duplicate handling (ADR-071), reply-ack IDs (#139), own-message echoes ignored (#117), failed group sends kept for resending (#159), duplicate bulletin sends stopped (#124)
+- **APRS-IS** — survives malformed UTF-8 (#137), reconnects in the foreground (ADR-076), warns on a rejected login (#143), filter covers own callsign and groups (#141)
+- **TNC** — UTF-8 text on RF (ADR-077), multi-port KISS and line-noise handling (#144), shared AX.25 frame building (#145), BLE pairing prompts and recovery (#157, #176)
+- **Android** — background beacons go through `TxService` (ADR-075), built-in Kotlin (ADR-074), truthful background notification (#158)
+- **Performance** — `StationService` no longer re-reads all history on every packet (#140)
 
 ---
 
 ### v0.23 — Offline Maps
 
-Cache map tiles locally for portable / field / SAR use without cell service. The existing `MeridianTileProvider` abstraction was designed forward-looking for this — the current online provider stays as-is and the offline implementation sits alongside it as a separate provider rather than replacing it.
+Save map areas for portable / field / SAR use without cell service. The map moves from Stadia raster tiles to OpenFreeMap vector tiles, whose terms allow it (ADR-078). Every platform except web gets offline areas.
 
-Deliverables:
+In order:
 
-- New offline `MeridianTileProvider` implementation — tile-storage format and rendering strategy to be decided and recorded in an ADR
-- Per-region cache management UI — pick a bounding region, pick zoom range, download, see disk usage, evict
-- Settings → Map → Offline section for cache policy, download status, and storage cap
-- Online / offline provider selection logic — fall back to cached tiles when network is unreachable; user toggle to force offline
-- Cache schema versioned so format changes don't silently corrupt user storage
-- ADR documenting the tile-format and storage-location choice per platform
-- Documentation entry in CAPABILITIES.md once shipped
+- Keep downloaded areas working after OpenFreeMap publishes new data (#189) — may change how areas are stored, so it comes first
+- Switch the main map and location pickers to OpenFreeMap; remove Stadia and its API key (#188)
+- Download, view, and delete offline areas (#190)
+- Outline saved areas on the map, offline-only setting, browsing-cache limit (#191)
 
 ---
 
@@ -272,6 +279,7 @@ The release milestone — release pipeline, store readiness, and final field val
 
 - Android release signing config (replace debug keystore + gitignored `key.properties`) (#46)
 - iOS Live Activity App Group portal setup — `group.com.meridianaprs.meridianAprs` on both Runner and `MeridianLiveActivity` bundle IDs (#47)
+- Overnight background survival on Android — battery-optimization exclusion, restart on boot, honest expectations in onboarding (#100)
 - Release-build CI — ProGuard/R8/archive validation for Android and iOS (#63)
 - Physical iPhone 16 Pro validation — Cupertino tier visual audit, iOS background beaconing, Live Activity, BLE TNC pairing (#92)
 - Real-world Smart Beaconing drive test — validate cadence under mixed-speed driving, tune defaults if needed (#93)
@@ -300,4 +308,4 @@ Items that were filed as issues but deferred without scheduling. Each is tracked
 
 ---
 
-*Last updated: 2026-05-31*
+*Last updated: 2026-12-27*
