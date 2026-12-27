@@ -1,7 +1,5 @@
 import 'dart:io' show Platform;
 
-import 'package:http_cache_core/http_cache_core.dart';
-import 'package:http_cache_file_store/http_cache_file_store.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -10,14 +8,12 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'services/notification_service.dart';
 import 'ui/widgets/in_app_banner_overlay.dart';
 
-import 'config/app_config.dart';
 import 'core/connection/aprs_is_connection.dart';
 import 'core/connection/ble_connection.dart';
 import 'core/connection/classic_bt_connection.dart';
@@ -35,7 +31,7 @@ import 'database/daos/station_dao.dart';
 import 'database/daos/telemetry_definition_dao.dart';
 import 'database/database_provider.dart';
 import 'database/meridian_database.dart';
-import 'map/stadia_tile_provider.dart';
+import 'map/open_free_map.dart';
 import 'screens/map_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
 import 'services/background_service_manager.dart';
@@ -296,18 +292,8 @@ Future<void> main() async {
   );
   await notificationService.initialize();
 
-  // Tile cache: disk-backed on native platforms, memory-only on web (no FS).
-  final CacheStore tileCache;
-  if (kIsWeb) {
-    tileCache = MemCacheStore();
-  } else {
-    final cacheDir = await getTemporaryDirectory();
-    tileCache = FileCacheStore('${cacheDir.path}/meridian_tiles');
-  }
-  final tileProvider = StadiaTileProvider(
-    apiKey: AppConfig.stadiaMapsApiKey,
-    cacheStore: tileCache,
-  );
+  // Before the first map, which takes these settings when it starts.
+  OpenFreeMap(prefs: prefs).configure();
 
   final bgServiceManager = BackgroundServiceManager(
     registry: registry,
@@ -410,7 +396,6 @@ Future<void> main() async {
         mapLon: mapLon,
         mapZoom: mapZoom,
         service: service,
-        tileProvider: tileProvider,
         bannerController: bannerController,
       ),
     ),
@@ -427,7 +412,6 @@ class MeridianApp extends StatelessWidget {
     this.mapLon = -77.0,
     this.mapZoom = 9.0,
     required this.service,
-    required this.tileProvider,
     required this.bannerController,
   });
 
@@ -438,7 +422,6 @@ class MeridianApp extends StatelessWidget {
   final double mapLon;
   final double mapZoom;
   final StationService service;
-  final StadiaTileProvider tileProvider;
   final InAppBannerController bannerController;
 
   @override
@@ -450,7 +433,6 @@ class MeridianApp extends StatelessWidget {
       child: onboardingComplete
           ? MapScreen(
               service: service,
-              tileProvider: tileProvider,
               callsign: userCallsign,
               ssid: userSsid,
               initialLat: mapLat,

@@ -3,8 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../map/meridian_tile_provider.dart';
-
 import '../../services/station_service.dart';
 import 'desktop_scaffold.dart';
 import 'map_render_data.dart';
@@ -23,8 +21,6 @@ class ResponsiveLayout extends StatelessWidget {
     required this.service,
     required this.mapController,
     required this.renderData,
-    required this.tileUrl,
-    required this.meridianTileProvider,
     required this.onNavigateToSettings,
     this.overlayMarkers = const <Marker>[],
     this.initialCenter = const LatLng(39.0, -77.0),
@@ -50,8 +46,6 @@ class ResponsiveLayout extends StatelessWidget {
   /// [renderData] markers.
   final List<Marker> overlayMarkers;
 
-  final String tileUrl;
-  final MeridianTileProvider meridianTileProvider;
   final VoidCallback onNavigateToSettings;
   final LatLng initialCenter;
   final double initialZoom;
@@ -81,8 +75,6 @@ class ResponsiveLayout extends StatelessWidget {
         mapController: mapController,
         renderData: renderData,
         overlayMarkers: overlayMarkers,
-        tileUrl: tileUrl,
-        meridianTileProvider: meridianTileProvider,
         onNavigateToSettings: onNavigateToSettings,
         initialCenter: initialCenter,
         initialZoom: initialZoom,
@@ -101,8 +93,6 @@ class ResponsiveLayout extends StatelessWidget {
         mapController: mapController,
         renderData: renderData,
         overlayMarkers: overlayMarkers,
-        tileUrl: tileUrl,
-        meridianTileProvider: meridianTileProvider,
         onNavigateToSettings: onNavigateToSettings,
         initialCenter: initialCenter,
         initialZoom: initialZoom,
@@ -120,8 +110,6 @@ class ResponsiveLayout extends StatelessWidget {
       mapController: mapController,
       renderData: renderData,
       overlayMarkers: overlayMarkers,
-      tileUrl: tileUrl,
-      meridianTileProvider: meridianTileProvider,
       onNavigateToSettings: onNavigateToSettings,
       initialCenter: initialCenter,
       initialZoom: initialZoom,
