@@ -77,6 +77,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 
 ### KISS Layer
 - Pure-Dart KISS framer (stateful streaming + static encode)
+- Receives from every port of a multi-port TNC; transmits on port 0
 - Standard KISS framing only — no extended KISS commands beyond TNC init/exit
 - Hardware command `0x06` (SETHARDWARE) is intentionally never sent — interaction with some BLE TNCs is destabilizing
 

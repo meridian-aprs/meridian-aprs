@@ -81,6 +81,25 @@ void main() {
       expect(frames, isEmpty);
     });
 
+    test('decodes data frames from other TNC ports (#144)', () async {
+      final input = [0xC0, 0x10, 0x41, 0xC0, 0x20, 0x42, 0xC0];
+      expect(await feedAndCollect(framer, input), [
+        [0x41],
+        [0x42],
+      ]);
+    });
+
+    test('drops an oversized frame and recovers (#144)', () async {
+      final noise = List.filled(KissFramer.maxFrameLength + 500, 0x41);
+      final frames = await feedAndCollect(framer, [
+        ...[0xC0, 0x00, ...noise, 0xC0],
+        ...[0xC0, 0x00, 0x42, 0xC0],
+      ]);
+      expect(frames, [
+        [0x42],
+      ]);
+    });
+
     test('decodes back-to-back frames', () async {
       // FEND  CMD  A  FEND | FEND  CMD  B  FEND
       final input = [0xC0, 0x00, 0x41, 0xC0, 0xC0, 0x00, 0x42, 0xC0];

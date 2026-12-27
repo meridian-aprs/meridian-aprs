@@ -21,6 +21,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/ax25/ax25_encoder.dart';
+
 class MessagingSettingsService extends ChangeNotifier {
   MessagingSettingsService({SharedPreferences? prefs}) : _prefsOverride = prefs;
 
@@ -74,9 +76,17 @@ class MessagingSettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Throws [ArgumentError] for a path that couldn't be sent over RF.
+  static void _checkPath(String path) => Ax25Encoder.parsePath([
+    for (final alias in path.split(','))
+      if (alias.trim().isNotEmpty) alias.trim(),
+  ]);
+
+  /// Throws [ArgumentError] when [value] isn't a valid path.
   Future<void> setGroupMessagePath(String value) async {
     final v = value.trim();
     if (_groupMessagePath == v) return;
+    _checkPath(v);
     _groupMessagePath = v;
     final prefs = await _prefs();
     if (v.isEmpty) {
@@ -87,6 +97,7 @@ class MessagingSettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Throws [ArgumentError] when [value] is empty or isn't a valid path.
   Future<void> setBulletinPath(String value) async {
     final v = value.trim();
     if (v.isEmpty) {
@@ -95,6 +106,7 @@ class MessagingSettingsService extends ChangeNotifier {
       throw ArgumentError.value(value, 'bulletinPath', 'must not be empty');
     }
     if (_bulletinPath == v) return;
+    _checkPath(v);
     _bulletinPath = v;
     final prefs = await _prefs();
     await prefs.setString(_keyBulletinPath, v);

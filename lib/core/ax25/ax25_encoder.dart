@@ -30,6 +30,9 @@ class Ax25Encoder {
   // Public API
   // -------------------------------------------------------------------------
 
+  /// The most digipeaters an AX.25 frame can have.
+  static const maxDigipeaters = 8;
+
   /// The path of an APRS transmission that doesn't choose its own.
   static const defaultDigipeaterPath = ['WIDE1-1', 'WIDE2-1'];
 
@@ -37,17 +40,18 @@ class Ax25Encoder {
   /// the bytes of an AX.25 frame. Returns null when it isn't one.
   ///
   /// Only the source and the info field are taken from [line]. An empty
-  /// [digipeaterPath] means [defaultDigipeaterPath].
+  /// [digipeaterPath] means [defaultDigipeaterPath]. Throws [ArgumentError]
+  /// when the source or path isn't valid.
   static Uint8List? fromTnc2Line(String line, {List<String>? digipeaterPath}) {
     final sourceEnd = line.indexOf('>');
     final headerEnd = line.indexOf(':');
     if (sourceEnd < 0 || headerEnd <= sourceEnd) return null;
 
-    final source = line.substring(0, sourceEnd).trim().split('-');
+    final source = Ax25Address.parse(line.substring(0, sourceEnd).trim());
     return encodeUiFrame(
       buildAprsFrame(
-        sourceCallsign: source[0],
-        sourceSsid: source.length > 1 ? int.tryParse(source[1]) ?? 0 : 0,
+        sourceCallsign: source.callsign,
+        sourceSsid: source.ssid,
         infoField: line.substring(headerEnd + 1),
         digipeaterAliases: digipeaterPath == null || digipeaterPath.isEmpty
             ? defaultDigipeaterPath
@@ -62,37 +66,40 @@ class Ax25Encoder {
   /// separator in an APRS-IS line, i.e. the DTI + data body).
   /// [digipeaterAliases] defaults to [defaultDigipeaterPath].
   ///
-  /// Throws [ArgumentError] when a callsign or alias isn't ASCII: an address
-  /// has 7 bits per character, so it would go out as a different one.
+  /// Throws [ArgumentError] when an address isn't valid, or the path has more
+  /// than [maxDigipeaters].
   static Ax25Frame buildAprsFrame({
     required String sourceCallsign,
     required int sourceSsid,
     required String infoField,
     List<String> digipeaterAliases = defaultDigipeaterPath,
   }) {
-    for (final address in [sourceCallsign, ...digipeaterAliases]) {
-      if (address.codeUnits.any((c) => c > 0x7F)) {
-        throw ArgumentError.value(address, 'address', 'must be ASCII');
-      }
-    }
-    final digipeaters = digipeaterAliases.map((alias) {
-      final parts = alias.split('-');
-      final cs = parts[0];
-      final ssid = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-      return Ax25Address(callsign: cs, ssid: ssid);
-    }).toList();
+    final digipeaters = parsePath(digipeaterAliases);
 
     return Ax25Frame(
       destination: Ax25Address(callsign: AprsIdentity.tocall, ssid: 0),
       source: Ax25Address(
         callsign: sourceCallsign.toUpperCase(),
         ssid: sourceSsid,
-      ),
+      )..checkValid(),
       digipeaters: digipeaters,
       control: 0x03, // UI frame
       pid: 0xF0, // No layer 3
       info: encodeAprsText(infoField),
     );
+  }
+
+  /// Parses the addresses of a digipeater path. Throws [ArgumentError] when it
+  /// can't be sent.
+  static List<Ax25Address> parsePath(List<String> aliases) {
+    if (aliases.length > maxDigipeaters) {
+      throw ArgumentError.value(
+        aliases.join(','),
+        'path',
+        'has more than $maxDigipeaters digipeaters',
+      );
+    }
+    return aliases.map(Ax25Address.parse).toList();
   }
 
   /// Encodes an [Ax25Frame] to raw AX.25 bytes (no KISS wrapping).
@@ -149,8 +156,8 @@ class Ax25Encoder {
     required bool isLast,
     required bool isDestination,
   }) {
-    // Pad or truncate callsign to 6 ASCII characters.
-    final cs = addr.callsign.toUpperCase().padRight(6).substring(0, 6);
+    addr.checkValid();
+    final cs = addr.callsign.toUpperCase().padRight(6);
     for (final ch in cs.codeUnits) {
       buf.add((ch & 0xFF) << 1);
     }
