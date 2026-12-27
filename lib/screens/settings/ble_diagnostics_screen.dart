@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../ui/utils/confirm_dialog.dart';
 import '../../core/transport/ble_diagnostics.dart';
 
 /// Live view of the BLE diagnostics ring buffer.
@@ -54,27 +55,15 @@ class _BleDiagnosticsScreenState extends State<BleDiagnosticsScreen> {
   }
 
   Future<void> _confirmClear() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Clear diagnostics?'),
-        content: const Text(
-          'This removes all BLE diagnostic events. The log will rebuild as new '
-          'events occur.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDestructive(
+      context,
+      title: 'Clear diagnostics?',
+      message:
+          'This removes all BLE diagnostic events. The log will rebuild as '
+          'new events occur.',
+      action: 'Clear',
     );
-    if (confirmed == true) {
+    if (confirmed) {
       await _diag.clear();
     }
   }

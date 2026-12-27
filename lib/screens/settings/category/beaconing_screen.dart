@@ -90,7 +90,7 @@ class BeaconingSettingsContent extends StatelessWidget {
             builder: (context, bsm, _) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SwitchListTile(
+                SwitchListTile.adaptive(
                   title: const Text('Background activity'),
                   subtitle: const Text(
                     'Keep beaconing active when the screen is locked.',
@@ -195,7 +195,7 @@ class _DiscreteIntervalTileState extends State<_DiscreteIntervalTile> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Slider(
+          child: Slider.adaptive(
             min: 0,
             max: 7,
             divisions: 7,

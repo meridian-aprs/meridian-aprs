@@ -16,6 +16,7 @@ import '../models/bulletin.dart';
 import '../models/outgoing_bulletin.dart';
 import '../services/bulletin_service.dart';
 import '../services/station_settings_service.dart';
+import '../ui/utils/confirm_dialog.dart';
 import '../ui/utils/platform_route.dart';
 import 'bulletin_compose_screen.dart';
 import 'bulletin_detail_screen.dart';
@@ -494,30 +495,15 @@ class _OutgoingBulletinRow extends StatelessWidget {
                   icon: const Icon(Symbols.delete, size: 20),
                   tooltip: 'Delete',
                   onPressed: () async {
-                    final confirm = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('Delete bulletin?'),
-                        content: Text(
+                    final confirmed = await confirmDestructive(
+                      context,
+                      title: 'Delete bulletin?',
+                      message:
                           'Stop transmitting ${bulletin.addressee} and remove '
                           'it from your list.',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: const Text('Cancel'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: theme.colorScheme.error,
-                            ),
-                            child: const Text('Delete'),
-                          ),
-                        ],
-                      ),
+                      action: 'Delete',
                     );
-                    if (confirm == true) onDelete();
+                    if (confirmed) onDelete();
                   },
                 ),
               ],

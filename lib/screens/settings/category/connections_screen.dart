@@ -330,7 +330,7 @@ class _PadSlider extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [const Text('Viewport pad'), Text('$pct%')],
           ),
-          Slider(
+          Slider.adaptive(
             min: 0,
             max: 100,
             divisions: 20,
@@ -370,7 +370,7 @@ class _MinRadiusSlider extends StatelessWidget {
               Text(formatRadiusKm(km, imperial: imperial)),
             ],
           ),
-          Slider(
+          Slider.adaptive(
             min: 10,
             max: 500,
             divisions: 49,

@@ -199,8 +199,14 @@ class _BeaconFABState extends State<BeaconFAB>
                   ? SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(
+                      child: CircularProgressIndicator.adaptive(
                         strokeWidth: 2.5,
+                        // Colors the iOS spinner. Elsewhere it would add a
+                        // track behind the arc.
+                        backgroundColor:
+                            Theme.of(context).platform == TargetPlatform.iOS
+                            ? fgColor
+                            : null,
                         valueColor: AlwaysStoppedAnimation(fgColor),
                       ),
                     )
