@@ -252,17 +252,14 @@ Pre-launch polish. The same surfaces being touched for accessibility and adaptiv
 
 ### v0.23 — Offline Maps
 
-Cache map tiles locally for portable / field / SAR use without cell service. The existing `MeridianTileProvider` abstraction was designed forward-looking for this — the current online provider stays as-is and the offline implementation sits alongside it as a separate provider rather than replacing it.
+Save map areas for portable / field / SAR use without cell service. The map moves from Stadia raster tiles to OpenFreeMap vector tiles, whose terms allow it (ADR-078). Every platform except web gets offline areas.
 
-Deliverables:
+In order:
 
-- New offline `MeridianTileProvider` implementation — tile-storage format and rendering strategy to be decided and recorded in an ADR
-- Per-region cache management UI — pick a bounding region, pick zoom range, download, see disk usage, evict
-- Settings → Map → Offline section for cache policy, download status, and storage cap
-- Online / offline provider selection logic — fall back to cached tiles when network is unreachable; user toggle to force offline
-- Cache schema versioned so format changes don't silently corrupt user storage
-- ADR documenting the tile-format and storage-location choice per platform
-- Documentation entry in CAPABILITIES.md once shipped
+- Keep downloaded areas working after OpenFreeMap publishes new data (#189) — may change how areas are stored, so it comes first
+- Switch the main map and location pickers to OpenFreeMap; remove Stadia and its API key (#188)
+- Download, view, and delete offline areas (#190)
+- Outline saved areas on the map, offline-only setting, browsing-cache limit (#191)
 
 ---
 
