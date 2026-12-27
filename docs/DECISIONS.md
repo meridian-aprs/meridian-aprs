@@ -394,7 +394,7 @@ A new `BackgroundServiceManager` ChangeNotifier on the main isolate manages the 
 
 ## ADR-027: Tile provider — Stadia Maps (v0.8)
 
-**Status:** Accepted
+**Status:** Superseded by ADR-078
 **Date:** 2026-04-04
 
 **Decision:** Replace public OSM/CartoDB tile URLs with Stadia Maps (`alidade_smooth` for light mode, `alidade_smooth_dark` for dark mode). Tile URLs are routed through a `MeridianTileProvider` abstraction (`lib/map/`) so the provider can be swapped with minimal changes in future milestones (e.g., `flutter_map_tile_caching` for offline support). The API key is injected at build time via `--dart-define=STADIA_MAPS_API_KEY` and is never committed to source.
@@ -2307,3 +2307,60 @@ from writing in their own language.
 - Radios that only know ASCII or Latin-1 show accented letters and emoji as odd characters.
 - Packets already stored keep the text they were decoded with.
 - A reply typed into a notification isn't limited in length, as before.
+
+---
+
+## ADR-078: OpenFreeMap vector tiles, with user-downloaded offline areas
+
+**Date:** 2026-12-27
+**Status:** Accepted
+**Milestone:** v0.23 — Offline Maps (#188, #189, #190, #191)
+**Supersedes:** ADR-027 (Stadia Maps)
+
+### Context
+
+v0.23 needs maps without a network. Stadia's terms allow offline tiles only in a mobile app, up to 100 MB per
+device, and its FAQ ties that to an active subscription. Desktop is not covered.
+
+Providers checked on 2026-12-27:
+
+| Provider | Offline areas |
+|---|---|
+| OpenFreeMap | Allowed: up to 3,000 tiles and 50 MB per user-started download. Free, no API key, vector only |
+| OSM public tiles | Prohibited |
+| MapTiler | Bulk download prohibited without a written agreement |
+| Thunderforest | Needs the $255/month plan |
+| USGS National Map | Public domain, US topo; a possible extra layer, not a main map |
+
+A prototype on a Pixel 10 Pro (Android 17) drew the map, downloaded an area, and showed it without a network
+and after a restart. Around Frederick, MD, an area about 20 miles across was 463 tiles, and 16.5 MB on disk
+with the light and dark styles.
+
+### Decision
+
+- Use OpenFreeMap for the main map and the location pickers: `positron` in light mode, `dark` in dark mode.
+- Draw it with `flutter_map_maplibre`, a MapLibre layer inside `flutter_map`. Markers, tracks and gestures stay
+  in `flutter_map`.
+- Store offline areas with MapLibre's offline manager, in its own SQLite file (`maplibre_native.db` in the app
+  support directory). We do not define a tile format.
+- The app enforces OpenFreeMap's download limits, since the package has none, and sends a User-Agent that names
+  the app.
+- MapLibre never sees the data version that OpenFreeMap puts in its tile URLs. It saves tiles by URL, so an area
+  would fail to draw offline once the map had picked up a newer version (#189, reproduced with a local server).
+  The app serves its own TileJSON with a fixed URL and fills in the version on each request. That fixed URL must
+  never change, since downloaded areas are saved under it.
+- Web shows the online map only. MapLibre has no offline areas there.
+
+Rejected: staying on Stadia with a 100 MB cap on mobile, and asking users to supply their own PMTiles file.
+
+### Consequences
+
+- The minimum versions rise to iOS 15 and macOS 14.3. Windows and Linux need a Vulkan 1.1 driver.
+- No API key is needed to build the app.
+- OpenFreeMap gives no uptime guarantee and may stop without notice. It publishes its planet files, so we could
+  host the tiles ourselves.
+- `maplibre` and `flutter_map_maplibre` are pre-1.0, so upgrades may break things.
+- The map image trails the camera by a frame or two while moving, so overlays are drawn inside the map layer.
+- Areas keep the data they were downloaded with until the user refreshes them.
+- The style also names its icon set by version. If that changes, an old area may lose icons, but not the map.
+- Not yet checked: iOS, macOS, Windows, Linux, and older Android phones.
