@@ -48,3 +48,13 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
+
+// live_activities is only used on iOS, but its Android half adds Firebase
+// Messaging. Leave out Firebase and what only Firebase needs. Its code is still
+// compiled against them; proguard-rules.pro and the manifest cover the rest.
+configurations.matching { it.name.endsWith("RuntimeClasspath") }.configureEach {
+    exclude(group = "com.google.firebase")
+    exclude(group = "com.google.android.datatransport")
+    exclude(group = "com.google.android.gms", module = "play-services-cloud-messaging")
+    exclude(group = "com.google.android.gms", module = "play-services-stats")
+}
