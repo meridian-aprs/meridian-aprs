@@ -29,6 +29,7 @@ Each milestone represents a shippable increment with a focused scope. Features d
 | v0.21 — Classic Bluetooth SPP | Classic Bluetooth SPP transport for KISS TNCs (ADR-069). Android shipped & hardware-validated on a TH-D75; desktop (Linux/Windows/macOS) carried forward to a follow-on phase; iOS excluded by platform restriction | ✅ Android shipped |
 | v0.22 — Polish & A11y | Pre-launch polish — accessibility audit, iOS adaptive widget consistency, screen refactors, remaining widget tests; messaging / APRS-IS / TNC reliability fixes | ✅ Complete |
 | v0.23 — Offline Maps | Saved map areas for portable / field / SAR use without cell service, on OpenFreeMap vector maps (ADR-078) | ✅ Complete |
+| v0.24 — Backup & Restore | Working system backups on Android and iOS, and a backup file that needs no account or server | — |
 | v1.0 — Launch | Final release pipeline — Android signing, iOS App Group, release-build CI, physical-device validation, tocall bump, store submission | — |
 
 > **v0.15 and v0.16 numbers are skipped.** They were used historically as the "Battery & Performance" and "Bug Triage" milestones; the 2026-04-25 reorganization split that scope across v0.18/v0.19/v0.20 and the numbers are not reused.
@@ -272,6 +273,15 @@ In order:
 - ✅ Outline saved areas on the map, offline-only setting, storage used and clearing (#191)
 
 Tried on a Pixel 10 Pro (Android 17), including airplane mode. Checks on iPhone, desktop, web, and older Android phones move to v1.0 (#188).
+
+---
+
+### v0.24 — Backup & Restore
+
+Keep an operator's messages and settings safe when a phone is lost or replaced.
+
+- Make the system backups on Android and iOS work — leave out map data, which can push the app over Android's 25 MB limit, and the passcode, which is tied to the old phone (#197)
+- Back up to a file and restore from it, including between Android and iPhone; no account or server (#198)
 
 ---
 
