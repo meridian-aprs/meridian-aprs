@@ -4,6 +4,7 @@ import 'package:http/testing.dart';
 import 'package:maplibre/maplibre.dart'
     show MapLibreNetwork, OfflineResourceErrorReason;
 import 'package:material_ui/material_ui.dart';
+import 'package:meridian_aprs/core/connection/lat_lng_box.dart';
 import 'package:meridian_aprs/map/base_map.dart';
 import 'package:meridian_aprs/map/offline_areas.dart';
 import 'package:meridian_aprs/map/open_free_map.dart';
@@ -16,7 +17,11 @@ import '../../helpers/fake_offline_manager.dart';
 void main() {
   late FakeOfflineManager manager;
 
-  Future<void> pump(WidgetTester tester, {double zoom = 11}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    double zoom = 11,
+    List<AreaToSave> toSave = const [],
+  }) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -27,8 +32,11 @@ void main() {
       'map_last_lon': -77.4,
       'map_last_zoom': zoom,
     });
+    final prefs = await SharedPreferences.getInstance();
+    await OfflineAreas.storeToSave(prefs, toSave);
     manager = FakeOfflineManager();
     final areas = OfflineAreas(
+      prefs: prefs,
       createManager: () async => manager,
       checkForNewData: () async => true,
       storageSize: () async => 42000000,
@@ -63,6 +71,37 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
   }
+
+  testWidgets('offers the areas from a backup, and downloads or drops them', (
+    tester,
+  ) async {
+    const box = LatLngBox(north: 39.1, south: 39, east: -77, west: -77.1);
+    await pump(
+      tester,
+      toSave: const [
+        AreaToSave(name: 'Home', box: box),
+        AreaToSave(name: 'Cabin', box: box),
+      ],
+    );
+    expect(find.text('FROM YOUR BACKUP'), findsOneWidget);
+    await tester.tap(find.byTooltip('Remove Cabin from this list'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cabin'), findsNothing);
+
+    await tester.tap(find.text('Home'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Home'), findsOneWidget);
+    manager.report(10);
+    await tester.pump();
+    manager.report(10);
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.textContaining('MB, saved'), findsOneWidget);
+    expect(find.text('FROM YOUR BACKUP'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('offline_areas_to_save'), '[]');
+  });
 
   testWidgets('saves an area, then deletes it', (tester) async {
     await pump(tester);

@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:maplibre/maplibre.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/connection/lat_lng_box.dart';
 import 'open_free_map.dart';
@@ -63,6 +65,33 @@ class OfflineArea {
       );
 }
 
+/// A map area from a restored backup, which has only the name and the place.
+/// The user has to start its download, as OpenFreeMap asks (ADR-078).
+class AreaToSave {
+  const AreaToSave({required this.name, required this.box});
+
+  factory AreaToSave.fromJson(Map<String, Object?> json) => AreaToSave(
+    name: json['name'] as String,
+    box: LatLngBox(
+      north: (json['north'] as num).toDouble(),
+      south: (json['south'] as num).toDouble(),
+      east: (json['east'] as num).toDouble(),
+      west: (json['west'] as num).toDouble(),
+    ),
+  );
+
+  final String name;
+  final LatLngBox box;
+
+  Map<String, Object> toJson() => {
+    'name': name,
+    'north': box.north,
+    'south': box.south,
+    'east': box.east,
+    'west': box.west,
+  };
+}
+
 /// The size of the file that MapLibre keeps all maps in.
 Future<int> _databaseSize() async {
   final directory = await getApplicationSupportDirectory();
@@ -107,7 +136,10 @@ class OfflineAreas extends ChangeNotifier {
     this.stallCheck = const Duration(seconds: 10),
     this.styles = const [OpenFreeMap.lightStyle, OpenFreeMap.darkStyle],
     DateTime Function() now = DateTime.now,
-  }) : _checkForNewData = checkForNewData,
+    SharedPreferences? prefs,
+  }) : _prefs = prefs,
+       _toSave = _readToSave(prefs),
+       _checkForNewData = checkForNewData,
        _createManager = createManager,
        _storageSize = storageSize,
        _now = now;
@@ -125,6 +157,57 @@ class OfflineAreas extends ChangeNotifier {
   /// it.
   final Duration stallCheck;
   final DateTime Function() _now;
+
+  final SharedPreferences? _prefs;
+  static const _toSaveKey = 'offline_areas_to_save';
+
+  /// Areas from a restored backup that are not saved on this device yet.
+  List<AreaToSave> get toSave => _toSave;
+  List<AreaToSave> _toSave;
+
+  static List<AreaToSave> _readToSave(SharedPreferences? prefs) {
+    try {
+      return [
+        for (final area
+            in jsonDecode(prefs?.getString(_toSaveKey) ?? '[]') as List)
+          AreaToSave.fromJson(area as Map<String, Object?>),
+      ];
+    } on Object catch (e) {
+      debugPrint('OfflineAreas: could not read the areas to save: $e');
+      return const [];
+    }
+  }
+
+  static Future<void> storeToSave(
+    SharedPreferences prefs,
+    List<AreaToSave> areas,
+  ) => prefs.setString(
+    _toSaveKey,
+    jsonEncode([for (final area in areas) area.toJson()]),
+  );
+
+  /// What a backup file should list: all areas, saved or still to be saved.
+  List<AreaToSave> get forBackup => [
+    for (final area in _areas) AreaToSave(name: area.name, box: area.box),
+    ..._toSave,
+  ];
+
+  /// Takes [area] off [toSave].
+  Future<void> dismiss(AreaToSave area) async {
+    _toSave = [
+      for (final other in _toSave)
+        if (!identical(other, area)) other,
+    ];
+    notifyListeners();
+    if (_prefs case final prefs?) await storeToSave(prefs, _toSave);
+  }
+
+  /// Downloads [area], which leaves [toSave] once it is listed in [areas].
+  Future<void> save(AreaToSave area, {required double pixelRatio}) async {
+    final before = {for (final a in _areas) a.id};
+    await download(name: area.name, box: area.box, pixelRatio: pixelRatio);
+    if (_areas.any((a) => !before.contains(a.id))) await dismiss(area);
+  }
 
   Future<OfflineManager>? _manager;
   Future<OfflineManager> get _offline => _manager ??= _createManager();
