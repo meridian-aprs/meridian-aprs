@@ -2369,3 +2369,72 @@ Rejected: staying on Stadia with a 100 MB cap on mobile, and asking users to sup
 - The style also names its icon set by version. If that changes, an old area may lose icons, but not the map.
 - Checked on a Pixel 10 Pro (Android 17). Not yet checked: iOS, macOS, Windows, Linux, and older Android phones
   (#188).
+
+---
+
+## ADR-079: What the phone's own backup includes
+
+**Date:** 2026-12-28
+**Status:** Accepted
+**Milestone:** v0.24 — Backup & Restore (#197)
+
+### Context
+
+Android backs up every app by default, and had no rules for Meridian. It skips an app over 25 MB. Map data shares a
+folder with the database and alone reached 36 MB on a Pixel 10 Pro, where messages, stations and packets took about
+1 MB. iCloud backs up the same folder, and Apple asks apps to leave out data that can be downloaded again.
+
+### Decision
+
+- Android backs up an explicit list: `meridian.db`, its journal files, and `FlutterSharedPreferences.xml`. New files
+  are left out unless added. The same list applies to moving directly from phone to phone.
+- iOS leaves out `maplibre_native.db`. `AppDelegate` marks it at launch and when the app goes to the background.
+- The passcode is not in the Android backup, since its key never leaves the phone. The Connection screen says when
+  none is saved.
+- After a restore, beaconing and scheduled bulletins are off, because the old phone may still be on the air. "Offline only" is off too, because
+  saved map areas do not come back. `settleRestoredBackup` detects a restore by an ID that is in the settings but not
+  in its own file, which is never backed up.
+
+### Consequences
+
+- Saved map areas have to be downloaded again.
+- The packet log shares a database with messages, so a very busy feed kept for 30 days could still pass 25 MB. A
+  shorter packet history avoids that.
+- A backup made before this change is restored without the check.
+
+---
+
+## ADR-080: Backup file
+
+**Date:** 2026-12-28
+**Status:** Accepted
+**Milestone:** v0.24 — Backup & Restore (#198)
+
+### Context
+
+The phone's own backup (ADR-079) can't be inspected, works only within one platform, and needs a Google or Apple
+account. Operators should be able to keep their own copy and move between Android and iPhone.
+
+### Decision
+
+- One JSON file with settings, conversations, group messages, bulletins, and the names and places of saved map areas.
+  The user picks where it goes with the system's file dialog (`file_picker`). No account or server.
+- Stations and packets are left out, since they are heard again. So is the passcode, and anything that belongs to one
+  phone, such as its paired radio (`BackupFile._staysOnDevice`). Any other setting is included by default.
+- Restoring replaces what is on the device. Merging would need rules for conflicting settings and for duplicate
+  messages, for little gain.
+- The file is checked in full when it is chosen, by loading it into a database in memory. It is applied when the app
+  next starts, before any service has read the data, so no service has to support its data changing underneath it.
+- The database is replaced in one transaction, then the settings. The file is removed last, so a restore that was cut
+  short is done again on the next start.
+- Beaconing and scheduled bulletins are off afterwards. The stored passcode is removed if the callsign changed.
+- The file has a format version and the database version. A newer one is refused. An older one is read, and columns
+  it lacks take their defaults.
+
+### Consequences
+
+- The file is not encrypted, and holds messages. The app says so when it saves one.
+- The user has to reopen the app. iOS does not let an app close itself.
+- A database migration that does more than add columns or tables must also handle older backup files.
+- A new setting that should stay on one phone has to be added to `_staysOnDevice`.
+- Not offered on the web.

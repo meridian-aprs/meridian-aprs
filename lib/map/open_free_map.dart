@@ -31,7 +31,7 @@ class OpenFreeMap extends ChangeNotifier {
   static const maxTileZoom = 14;
 
   static const _versionKey = 'openfreemap_data_version';
-  static const _offlineOnlyKey = 'map_offline_only';
+  static const offlineOnlyKey = 'map_offline_only';
 
   static String styleFor(Brightness brightness) =>
       brightness == Brightness.dark ? darkStyle : lightStyle;
@@ -51,10 +51,10 @@ class OpenFreeMap extends ChangeNotifier {
   Future<String?>? _version;
 
   /// The user's choice that maps use no data, only what is saved.
-  bool get offlineOnly => _prefs.getBool(_offlineOnlyKey) ?? false;
+  bool get offlineOnly => _prefs.getBool(offlineOnlyKey) ?? false;
   set offlineOnly(bool value) {
     if (value == offlineOnly) return;
-    unawaited(_prefs.setBool(_offlineOnlyKey, value));
+    unawaited(_prefs.setBool(offlineOnlyKey, value));
     MapLibreNetwork.offline = value;
     notifyListeners();
   }

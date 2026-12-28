@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only messages, stations, packets and settings are backed up. Android skips
+     an app over 25 MB, which map data alone can exceed. The passcode is left out
+     because its key never leaves the phone. Keep data_extraction_rules.xml in step. -->
+<full-backup-content>
+    <include domain="file" path="meridian.db" />
+    <include domain="file" path="meridian.db-journal" />
+    <include domain="file" path="meridian.db-wal" />
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml" />
+</full-backup-content>
