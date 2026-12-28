@@ -3,7 +3,7 @@ description: "APRS for the Modern Ham"
 publish_to: 'none'
 # The number after the + must go up with every store upload. Keep the rest the
 # same as kAppVersion in lib/config/app_version.dart; a test checks it.
-version: 0.23.0+3
+version: 0.24.0+4
 
 environment:
   sdk: ^3.11.0

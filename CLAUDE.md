@@ -60,7 +60,7 @@ Each layer depends only on layers below it. The **Packet Core is pure Dart** —
 
 ## Current Status
 
-**v0.23 complete (Offline Maps, on OpenFreeMap vector maps). Next: v0.24 — Backup & Restore.**
+**v0.24 complete (Backup & Restore). Next: v1.0 — Launch.**
 
 The full milestone list, per-task breakdowns, and completion state live in `docs/ROADMAP.md`; architectural decisions in `docs/DECISIONS.md` (ADRs 001–080). Do not duplicate that state here.
 
