@@ -822,12 +822,13 @@ packages:
     source: hosted
     version: "0.5.0"
   maplibre_native:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: maplibre_native
-      sha256: "34461621d96cbd5980d204b4d757f47eddc8a710f2e10ac84cdba2a5f3a1609d"
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/maplibre_native"
+      ref: "02846d2ee2aad1e6c1620b9e458ca1cc05728546"
+      resolved-ref: "02846d2ee2aad1e6c1620b9e458ca1cc05728546"
+      url: "https://github.com/maplibre/flutter-maplibre.git"
+    source: git
     version: "0.5.0"
   maplibre_native_ffi:
     dependency: transitive
