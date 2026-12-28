@@ -2119,8 +2119,7 @@ interoperate with packages that still import `package:flutter/material.dart`: su
 ### Consequences
 
 - New dependencies must support `material_ui` if their API exposes Material types; check before adding.
-- `flutter_m3shapes` stays declared but is not imported anywhere; revisit it if expressive shape
-  widgets are adopted.
+- `flutter_m3shapes` was never used and has been removed. It is GPL v3 with its own copyright holder.
 
 ---
 
