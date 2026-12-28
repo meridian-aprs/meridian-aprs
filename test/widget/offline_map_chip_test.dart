@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -5,11 +7,13 @@ import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre/maplibre.dart' show MapLibreNetwork;
 import 'package:meridian_aprs/core/connection/lat_lng_box.dart';
+import 'package:meridian_aprs/core/connection/meridian_connection.dart';
 import 'package:meridian_aprs/map/offline_areas.dart';
 import 'package:meridian_aprs/map/open_free_map.dart';
 import 'package:meridian_aprs/ui/layout/meridian_map.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/fake_meridian_connection.dart';
 import '../helpers/fake_offline_manager.dart';
 import '../helpers/map_screen_harness.dart';
 
@@ -48,7 +52,7 @@ void main() {
     await tester.pump();
     await saving;
 
-    await pumpMapScreen(tester, map: map, offlineAreas: areas);
+    final screen = await pumpMapScreen(tester, map: map, offlineAreas: areas);
     await tester.pumpAndSettle();
     int outlines() =>
         tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons.length;
@@ -67,6 +71,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(outlines(), 1);
     expect(find.text(_label), findsOneWidget);
+
+    // The other notices at the top of the map leave it uncovered.
+    await screen.service.setShowWeatherOverlay(true);
+    unawaited(
+      screen.service.ingestLine(
+        'W1WX>APRS,TCPIP*:!5000.00N/01006.00E_090/010g015t045h50',
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    (screen.registry.all.first as FakeMeridianConnection).setStatus(
+      ConnectionStatus.connecting,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    final notices = [
+      find.text(_label),
+      find.text('Not connected'),
+      find.textContaining('45°F'),
+      find.textContaining('Connecting to APRS-IS'),
+    ].map(tester.getRect).toList();
+    for (final (i, a) in notices.indexed) {
+      for (final b in notices.skip(i + 1)) {
+        expect(a.overlaps(b), isFalse, reason: '$notices');
+      }
+    }
+    (screen.registry.all.first as FakeMeridianConnection).setStatus(
+      ConnectionStatus.disconnected,
+    );
+    await tester.pumpAndSettle();
 
     controller.move(const LatLng(39, -77), 9);
     await tester.pumpAndSettle();
