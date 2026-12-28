@@ -4,7 +4,7 @@ A consolidated reference of what Meridian can do today, organized by user-facing
 
 > **Maintenance:** This document is generated and maintained by Claude Code as part of milestone close-out. When a milestone changes user-visible capabilities or platform behavior, update this file alongside `ROADMAP.md` and `DECISIONS.md`. Source of truth is the codebase, not aspiration — partially implemented or untested capabilities are flagged explicitly.
 
-**Last updated:** 2026-12-27 (v0.22 close-out — screen-reader labels, platform-style controls, messaging / APRS-IS / TNC reliability fixes)
+**Last updated:** 2026-12-28 (v0.23 close-out — OpenFreeMap vector maps, offline areas)
 
 ---
 
@@ -92,7 +92,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Offline areas | Settings → Map → Offline maps: save what the map shows under a name, stop and resume, update, delete. Up to 3,000 tiles and 50 MB per area, both themes included. Not on web |
 | Offline display | "Offline only" setting stops all map downloads. While offline, the main map outlines saved areas and a chip says when none is in view. Storage used is shown, and data kept from browsing can be cleared |
 | Station rendering | One marker per station; APRS symbol via `AprsSymbolWidget` (Material icons today; sprite sheet at v1.0) |
-| Marker clustering | Not implemented (deferred) |
+| Marker clustering | Nearby stations are grouped by zoom level, with a count and a ring showing station types; tapping a group lists its stations |
 | Track history | Per-station `TimestampedPosition` list (capped 500); polylines rendered, time-window-bounded |
 | Time filter | Configurable stale-station prune; default 60 min; hard-cut prune every 60 s |
 | Viewport-adaptive APRS-IS filter | `b/` bounding box from visible map bounds; 25 % padding, 50 km minimum radius; 500 ms debounce on camera idle (ADR-033) |
@@ -281,7 +281,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 | Inline reply from notification | Y | Y | — | — | — | — |
 | Dynamic Color | Y (Android 12+) | — | — | — | — | — |
 | Map (online tiles) | Y | Y | Y | Y | Y | Y |
-| Map (offline areas) | P | P | P | P | P | — |
+| Map (offline areas) | Y | P | P | P | P | — |
 | Secure credential storage | Y | Y | Y | Y | Y | P (no hardware element) |
 
 ---
@@ -290,7 +290,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 
 ### Tracked, planned, deferred
 - **Classic Bluetooth SPP (desktop)** — Linux/Windows/macOS deferred to a follow-on phase (Android shipped v0.21)
-- **Offline maps** — areas can be saved; the screens are not yet validated on a device.
+- **Offline maps** — validated on a Pixel 10 Pro (Android 17). iOS, macOS, Windows, Linux, and older Android phones are not yet validated (#188).
 - **TCP KISS TNC** — `FUTURE_FEATURES.md`
 - **Inter-app API** — `FUTURE_FEATURES.md`
 - **NMEA-GPS bridge** for radios with internal TNCs — `FUTURE_FEATURES.md`
@@ -323,7 +323,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 ## 15. Reference Inventory
 
 - **Architecture overview:** `docs/ARCHITECTURE.md`
-- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-077)
+- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-078)
 - **Roadmap:** `docs/ROADMAP.md`
 - **Future features:** `docs/FUTURE_FEATURES.md`
 - **Theming strategy:** `docs/THEME_PLATFORM_STRATEGY.md`

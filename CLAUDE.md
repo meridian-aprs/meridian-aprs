@@ -1,7 +1,7 @@
 # Meridian APRS — Project Brief for Claude Code Agents
 
 **Tagline:** APRS for the Modern Ham
-**Repo:** https://github.com/epasch/meridian-aprs
+**Repo:** https://github.com/meridian-aprs/meridian-aprs
 **Domains:** meridianaprs.com / meridianaprs.app
 **License:** GPL v3
 
@@ -60,9 +60,9 @@ Each layer depends only on layers below it. The **Packet Core is pure Dart** —
 
 ## Current Status
 
-**v0.22 complete (Polish & A11y, plus messaging / APRS-IS / TNC reliability fixes). Next: v0.23 — Offline Maps.**
+**v0.23 complete (Offline Maps, on OpenFreeMap vector maps). Next: v1.0 — Launch.**
 
-The full milestone list, per-task breakdowns, and completion state live in `docs/ROADMAP.md`; architectural decisions in `docs/DECISIONS.md` (ADRs 001–077). Do not duplicate that state here.
+The full milestone list, per-task breakdowns, and completion state live in `docs/ROADMAP.md`; architectural decisions in `docs/DECISIONS.md` (ADRs 001–078). Do not duplicate that state here.
 
 > v0.15 / v0.16 milestone numbers are retired (the historical "Battery & Performance" / "Bug Triage" milestones) and are not reused.
 
