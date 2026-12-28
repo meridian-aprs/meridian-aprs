@@ -133,7 +133,8 @@ flutter build linux        # Linux
 | v0.21 — Classic Bluetooth SPP | ✅ Android (desktop deferred) |
 | v0.22 — Polish & accessibility | ✅ Complete |
 | v0.23 — Offline maps | ✅ Complete |
-| v1.0 — Launch (signing, store submission) | 🔜 Next |
+| v0.24 — Backup & restore | 🔜 Next |
+| v1.0 — Launch (signing, store submission) | 🔜 Planned |
 
 This is a highlights view. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full milestone breakdown.
 
