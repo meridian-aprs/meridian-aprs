@@ -2,14 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 /// Adds licenses of bundled things that aren't Dart packages, which Flutter
-/// does not collect by itself, to the open source licenses page.
+/// does not collect by itself, to the open source licenses page. The maplibre
+/// package adds those of the map engine.
 void registerBundledLicenses() => LicenseRegistry.addLicense(() async* {
   yield LicenseEntryWithLineBreaks([
     'Inter typeface',
   ], await rootBundle.loadString('assets/licenses/inter.txt'));
   if (kIsWeb) return;
 
-  yield* _entries('Map engine (MapLibre Native)', 'map_engine');
   switch (defaultTargetPlatform) {
     case TargetPlatform.android:
       yield* _entries('Android libraries', 'android');
@@ -20,8 +20,7 @@ void registerBundledLicenses() => LicenseRegistry.addLicense(() async* {
 });
 
 /// The licenses in a file that holds several, each starting with the names of
-/// what it applies to. The first part describes the file. The map engine's is
-/// made by tool/update_map_licenses.dart.
+/// what it applies to. The first part describes the file.
 Stream<LicenseEntry> _entries(String package, String file) async* {
   final text = await rootBundle.loadString('assets/licenses/$file.txt');
   for (final entry in text.split('\n${'-' * 80}\n').skip(1)) {

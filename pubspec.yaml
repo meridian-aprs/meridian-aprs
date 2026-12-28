@@ -46,6 +46,15 @@ dependencies:
   cupertino_ui: ^1.1.7
   file_picker: ^11.0.3
 
+dependency_overrides:
+  # 0.5.0 with a fix for its license list, which kept the open source licenses
+  # page from opening (flutter-maplibre #806). Remove once a release has it.
+  maplibre_native:
+    git:
+      url: https://github.com/maplibre/flutter-maplibre.git
+      ref: 02846d2ee2aad1e6c1620b9e458ca1cc05728546
+      path: packages/maplibre_native
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
