@@ -18,7 +18,6 @@ on:
       - 'ios/**'
       - 'linux/**'
       - 'macos/**'
-      - 'web/**'
       - 'windows/**'
       - 'pubspec.lock'
 
@@ -82,8 +81,9 @@ jobs:
           path: build/android-start/
           if-no-files-found: ignore
 
-  linux-web:
-    name: Release (Linux and web)
+  # The web version doesn't build at the moment (#214).
+  linux:
+    name: Release (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -101,7 +101,6 @@ jobs:
 
       - run: flutter pub get
       - run: flutter build linux --release
-      - run: flutter build web --release
 
   windows:
     name: Release (Windows)
