@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/connection/lat_lng_box.dart';
 import '../../map/base_map.dart';
+import '../../map/offline_area_outlines.dart';
 import '../../map/offline_areas.dart';
 import '../../ui/utils/map_bounds.dart';
 
@@ -76,7 +77,6 @@ class _OfflineAreaPickerScreenState extends State<OfflineAreaPickerScreen> {
   Widget build(BuildContext context) {
     final options = _options;
     final offline = context.watch<OfflineAreas>();
-    final color = Theme.of(context).colorScheme.primary;
     return Scaffold(
       appBar: AppBar(title: const Text('Save an area')),
       // The keyboard must not change the area.
@@ -90,24 +90,7 @@ class _OfflineAreaPickerScreenState extends State<OfflineAreaPickerScreen> {
                     options: options,
                     children: [
                       BaseMap(
-                        overlays: [
-                          PolygonLayer(
-                            polygons: [
-                              for (final area in offline.areas)
-                                Polygon(
-                                  points: [
-                                    LatLng(area.box.north, area.box.west),
-                                    LatLng(area.box.north, area.box.east),
-                                    LatLng(area.box.south, area.box.east),
-                                    LatLng(area.box.south, area.box.west),
-                                  ],
-                                  color: color.withValues(alpha: 0.1),
-                                  borderColor: color,
-                                  borderStrokeWidth: 2,
-                                ),
-                            ],
-                          ),
-                        ],
+                        overlays: [OfflineAreaOutlines(areas: offline.areas)],
                       ),
                       const MapAttribution(),
                     ],

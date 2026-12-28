@@ -269,7 +269,7 @@ In order:
 - Keep downloaded areas working after OpenFreeMap publishes new data (#189) — may change how areas are stored, so it comes first
 - Switch the main map and location pickers to OpenFreeMap; remove Stadia and its API key (#188)
 - ✅ Download, view, and delete offline areas (#190)
-- Outline saved areas on the map, offline-only setting, browsing-cache limit (#191)
+- ✅ Outline saved areas on the map, offline-only setting, storage used and clearing (#191)
 
 ---
 

@@ -105,6 +105,9 @@ class FakeOfflineManager implements OfflineManager {
   }
 
   @override
+  Future<void> clearAmbientCache() async => calls.add('clear');
+
+  @override
   void dispose() {}
 
   @override

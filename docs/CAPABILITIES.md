@@ -90,6 +90,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Rendering | `flutter_map` 8.x with a MapLibre vector layer (`BaseMap`, ADR-078); needs iOS 15, macOS 14.3, or a Vulkan 1.1 driver on Windows and Linux |
 | Map source | OpenFreeMap (`positron` / `dark`); no API key |
 | Offline areas | Settings → Map → Offline maps: save what the map shows under a name, stop and resume, update, delete. Up to 3,000 tiles and 50 MB per area, both themes included. Not on web |
+| Offline display | "Offline only" setting stops all map downloads. While offline, the main map outlines saved areas and a chip says when none is in view. Storage used is shown, and data kept from browsing can be cleared |
 | Station rendering | One marker per station; APRS symbol via `AprsSymbolWidget` (Material icons today; sprite sheet at v1.0) |
 | Marker clustering | Not implemented (deferred) |
 | Track history | Per-station `TimestampedPosition` list (capped 500); polylines rendered, time-window-bounded |
@@ -289,7 +290,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 
 ### Tracked, planned, deferred
 - **Classic Bluetooth SPP (desktop)** — Linux/Windows/macOS deferred to a follow-on phase (Android shipped v0.21)
-- **Offline maps** — areas can be saved; the screens are not yet validated on a device. Outlines on the main map and an offline-only setting are planned for v0.23 (#191)
+- **Offline maps** — areas can be saved; the screens are not yet validated on a device.
 - **TCP KISS TNC** — `FUTURE_FEATURES.md`
 - **Inter-app API** — `FUTURE_FEATURES.md`
 - **NMEA-GPS bridge** for radios with internal TNCs — `FUTURE_FEATURES.md`

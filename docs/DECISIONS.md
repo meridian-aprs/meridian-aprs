@@ -2365,5 +2365,7 @@ Rejected: staying on Stadia with a 100 MB cap on mobile, and asking users to sup
 - Updating an area does not put it at risk: until new data arrives, MapLibre still draws the old data offline.
 - MapLibre reports nothing when the disk is full, and waits forever. The app stops a download that has been
   silent for a minute.
+- Browsing data has no size setting. MapLibre applies a limit only to the connection that sets it, and the map
+  opens its own with the built-in 50 MB. The app shows the space used and can clear it, keeping saved areas.
 - The style also names its icon set by version. If that changes, an old area may lose icons, but not the map.
 - Not yet checked: iOS, macOS, Windows, Linux, and older Android phones.

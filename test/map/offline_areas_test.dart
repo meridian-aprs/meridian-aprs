@@ -30,11 +30,38 @@ void main() {
     });
   });
 
+  group('overlaps', () {
+    bool overlaps(double west, double east, double viewWest, double viewEast) =>
+        OfflineArea(
+          id: '',
+          name: '',
+          box: LatLngBox(north: 10, south: 0, east: east, west: west),
+          savedAt: null,
+          bytes: 0,
+          ready: true,
+        ).overlaps(
+          LatLngBox(north: 6, south: 5, east: viewEast, west: viewWest),
+        );
+
+    test('compares longitudes', () {
+      expect(overlaps(0, 10, 9, 12), isTrue);
+      expect(overlaps(0, 10, 11, 12), isFalse);
+      expect(overlaps(0, 10, 3, 4), isTrue, reason: 'view inside the area');
+    });
+
+    test('works on both sides of the antimeridian', () {
+      expect(overlaps(179, 181, -179.5, -178), isTrue);
+      expect(overlaps(-179.5, -178, 179, 181), isTrue);
+      expect(overlaps(179, 181, 170, 178), isFalse);
+    });
+  });
+
   group('OfflineAreas', () {
     late FakeOfflineManager manager;
     late OfflineAreas areas;
     var reachable = true;
     var now = DateTime.utc(2026, 12, 27);
+    var stored = 60000000;
 
     setUp(() {
       manager = FakeOfflineManager();
@@ -43,6 +70,7 @@ void main() {
       areas = OfflineAreas(
         createManager: () async => manager,
         checkForNewData: () async => reachable,
+        storageSize: () async => stored,
         stallCheck: const Duration(milliseconds: 5),
         now: () => now,
       );
@@ -222,6 +250,15 @@ void main() {
       await done;
       expect(manager.calls, ['download 1', 'cancel 1', 'delete 1']);
       expect(areas.areas, isEmpty);
+    });
+
+    test('clears browsing data and reads the size again', () async {
+      await areas.load();
+      expect(areas.storageBytes, 60000000);
+      stored = 16000000;
+      await areas.clearBrowsingData();
+      expect(manager.calls, ['clear']);
+      expect(areas.storageBytes, 16000000);
     });
 
     test('ignores a second download', () async {

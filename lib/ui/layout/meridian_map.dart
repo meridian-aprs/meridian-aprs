@@ -10,8 +10,10 @@ import 'package:provider/provider.dart';
 import '../../core/packet/station.dart';
 import '../../core/transport/aprs_transport.dart' show ConnectionStatus;
 import '../../map/base_map.dart';
+import '../../map/offline_area_outlines.dart';
 import '../../services/station_service.dart';
 import '../utils/wx_data.dart';
+import '../widgets/offline_map_chip.dart';
 import '../widgets/station_info_sheet.dart';
 import 'map_render_data.dart';
 
@@ -126,6 +128,7 @@ class MeridianMap extends StatelessWidget {
             // debounced); the base map and the chrome around it do not (#51).
             BaseMap(
               overlays: [
+                const OfflineAreaOutlines.whenOffline(),
                 ValueListenableBuilder<MapRenderData>(
                   valueListenable: renderData,
                   builder: (_, data, _) => PolylineLayer(
@@ -148,37 +151,57 @@ class MeridianMap extends StatelessWidget {
             const MapAttribution(),
           ],
         ),
-        if (connectionStatus == ConnectionStatus.connecting)
-          const Positioned(
-            top: 12,
-            left: 0,
-            right: 0,
-            child: Center(child: _ConnectingBanner()),
+        // One column, so that nothing at the top of the map covers anything
+        // else on a narrow screen or with large text.
+        Positioned(
+          top: 12,
+          left: 12,
+          right: 12,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (connectionStatus == ConnectionStatus.connecting)
+                const Center(heightFactor: 1, child: _ConnectingBanner()),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (onNotConnectedTap != null)
+                          _NotConnectedNudge(
+                            visible: !isAnyConnected,
+                            onTap: onNotConnectedTap!,
+                          ),
+                        if (activeFilterLabel != null)
+                          _ActiveFilterChip(
+                            label: activeFilterLabel!,
+                            onTap: onActiveFilterTap,
+                          ),
+                      ],
+                    ),
+                    ValueListenableBuilder<MapRenderData>(
+                      valueListenable: renderData,
+                      builder: (_, data, _) => data.nearestWxStation == null
+                          ? const SizedBox.shrink()
+                          : _WeatherOverlayChip(
+                              station: data.nearestWxStation!,
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              OfflineMapChip(mapController: mapController),
+            ],
           ),
-        if (onNotConnectedTap != null || activeFilterLabel != null)
-          Positioned(
-            top: 12,
-            left: 12,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (onNotConnectedTap != null)
-                  _NotConnectedNudge(
-                    visible: !isAnyConnected,
-                    onTap: onNotConnectedTap!,
-                  ),
-                if (activeFilterLabel != null)
-                  _ActiveFilterChip(
-                    label: activeFilterLabel!,
-                    onTap: onActiveFilterTap,
-                  ),
-              ],
-            ),
-          ),
-        // Count + weather chips depend on per-packet render state. They live in
+        ),
+        // The count chip depends on per-packet render state. It lives in
         // the outer Stack (so the chip's Positioned stays a direct Stack child),
-        // but their content rebuilds only via these leaf ValueListenableBuilders.
+        // but its content rebuilds only via this leaf ValueListenableBuilder.
         Positioned(
           bottom: 32,
           left: 12,
@@ -195,16 +218,6 @@ class MeridianMap extends StatelessWidget {
                 total: data.totalStationCount,
               );
             },
-          ),
-        ),
-        Positioned(
-          top: 12,
-          right: 12,
-          child: ValueListenableBuilder<MapRenderData>(
-            valueListenable: renderData,
-            builder: (_, data, _) => data.nearestWxStation == null
-                ? const SizedBox.shrink()
-                : _WeatherOverlayChip(station: data.nearestWxStation!),
           ),
         ),
       ],
@@ -348,38 +361,40 @@ class _WeatherOverlayChip extends StatelessWidget {
                   color: theme.colorScheme.onPrimaryContainer,
                 ),
                 const SizedBox(width: 6),
-                IntrinsicWidth(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        parts.join('  ·  '),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w500,
+                Flexible(
+                  child: IntrinsicWidth(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          parts.join('  ·  '),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            station.callsign,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onPrimaryContainer
-                                  .withAlpha(180),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              station.callsign,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onPrimaryContainer
+                                    .withAlpha(180),
+                              ),
                             ),
-                          ),
-                          Text(
-                            _formatAge(station.lastHeard),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onPrimaryContainer
-                                  .withAlpha(180),
+                            Text(
+                              _formatAge(station.lastHeard),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onPrimaryContainer
+                                    .withAlpha(180),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
