@@ -41,7 +41,7 @@ class AboutSettingsContent extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      '© 2026 Eric Pasch  ·  GPL v3',
+                      '© 2026 Eric Pasch, KM4TJO  ·  GPL v3',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.outline,
                       ),
@@ -114,7 +114,7 @@ class AboutSettingsContent extends StatelessWidget {
             context: context,
             applicationName: 'Meridian APRS',
             applicationVersion: kAppVersion,
-            applicationLegalese: '© 2026 Eric Pasch · GPL v3',
+            applicationLegalese: '© 2026 Eric Pasch, KM4TJO · GPL v3',
           ),
         ),
         const SizedBox(height: 16),
