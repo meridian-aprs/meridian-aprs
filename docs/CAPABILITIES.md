@@ -233,6 +233,8 @@ Three-tier platform-adaptive theme system.
 - **No telemetry** — no analytics SDK, no crash reporter, no remote logging
 - **Web credentials** — encrypted IndexedDB but not hardware-backed; explicit warning UX deferred (`FUTURE_FEATURES.md`)
 
+- **System backup** — Android (cloud and phone to phone) and iCloud include messages, stations, packets and settings, but not map data. The Android backup leaves out the passcode. Beaconing is off after a restore (ADR-079). Checked on a Pixel 10 Pro through Google's backup; phone-to-phone transfer and iPhone are not yet validated
+
 ### Explicit non-support
 - Biometric unlock — deferred (`FUTURE_FEATURES.md`)
 - Credential export / import — deferred
@@ -323,7 +325,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 ## 15. Reference Inventory
 
 - **Architecture overview:** `docs/ARCHITECTURE.md`
-- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-078)
+- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-079)
 - **Roadmap:** `docs/ROADMAP.md`
 - **Future features:** `docs/FUTURE_FEATURES.md`
 - **Theming strategy:** `docs/THEME_PLATFORM_STRATEGY.md`

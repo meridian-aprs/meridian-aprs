@@ -9,6 +9,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:maplibre/maplibre.dart' show OfflineManager;
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -46,6 +47,7 @@ import 'services/group_subscription_service.dart';
 import 'services/ios_background_service.dart';
 import 'services/message_service.dart';
 import 'services/messaging_settings_service.dart';
+import 'services/restore_check.dart';
 import 'services/station_service.dart';
 import 'services/station_settings_service.dart';
 import 'services/telemetry_service.dart';
@@ -98,6 +100,10 @@ Future<void> main() async {
   final themeController = await ThemeController.create();
   final advancedModeController = await AdvancedModeController.create();
   final prefs = await SharedPreferences.getInstance();
+
+  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+    await settleRestoredBackup(prefs, await getApplicationSupportDirectory());
+  }
 
   // Restore the BLE diagnostics ring buffer from persistence so the user can
   // copy a session log even after a process restart.

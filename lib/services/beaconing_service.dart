@@ -84,7 +84,9 @@ class BeaconingService extends ChangeNotifier {
   static const _keyMode = 'beacon_mode';
   static const _keyInterval = 'beacon_interval_s';
   static const _keySmartPrefix = 'smart_';
-  static const _keyActive = 'beaconing_active';
+
+  /// Whether beaconing was on when the app last ran.
+  static const keyActive = 'beaconing_active';
 
   /// When a beacon was last sent, in ms; also written by the background isolate.
   static const keyLastBeacon = 'bg_last_beacon_ts';
@@ -315,7 +317,7 @@ class BeaconingService extends ChangeNotifier {
   /// Remembers the choice for [resumeLastSession].
   void _setActive(bool active) {
     _isActive = active;
-    SharedPreferences.getInstance().then((p) => p.setBool(_keyActive, active));
+    SharedPreferences.getInstance().then((p) => p.setBool(keyActive, active));
   }
 
   /// Continues beaconing if it was on when the app last ran. Call at launch.
@@ -329,7 +331,7 @@ class BeaconingService extends ChangeNotifier {
     if (_isActive ||
         !_settings.isLicensed ||
         _mode == BeaconMode.manual ||
-        prefs.getBool(_keyActive) != true) {
+        prefs.getBool(keyActive) != true) {
       return;
     }
     final last = prefs.getInt(keyLastBeacon);
