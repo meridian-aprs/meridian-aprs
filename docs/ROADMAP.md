@@ -281,7 +281,7 @@ Tried on a Pixel 10 Pro (Android 17), including airplane mode. Checks on iPhone,
 Keep an operator's messages and settings safe when a phone is lost or replaced.
 
 - ✅ Make the system backups on Android and iOS work — leave out map data, which can push the app over Android's 25 MB limit, and the passcode, which is tied to the old phone (#197)
-- Back up to a file and restore from it, including between Android and iPhone; no account or server (#198)
+- ✅ Back up to a file and restore from it, including between Android and iPhone; no account or server (#198)
 
 ---
 
