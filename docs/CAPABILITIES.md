@@ -87,9 +87,9 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 
 | Capability | Detail |
 |---|---|
-| Tile rendering | `flutter_map` 8.x with a pluggable `MeridianTileProvider` abstraction |
-| Online tile provider | Stadia Maps (`alidade_smooth` / `alidade_smooth_dark`); requires `STADIA_MAPS_API_KEY` via `--dart-define` |
-| Offline tile provider | Not implemented (planned v0.23) |
+| Rendering | `flutter_map` 8.x with a MapLibre vector layer (`BaseMap`, ADR-078); needs iOS 15, macOS 14.3, or a Vulkan 1.1 driver on Windows and Linux |
+| Map source | OpenFreeMap (`positron` / `dark`); no API key |
+| Offline areas | Not implemented (planned v0.23, #190) |
 | Station rendering | One marker per station; APRS symbol via `AprsSymbolWidget` (Material icons today; sprite sheet at v1.0) |
 | Marker clustering | Not implemented (deferred) |
 | Track history | Per-station `TimestampedPosition` list (capped 500); polylines rendered, time-window-bounded |
@@ -229,7 +229,6 @@ Three-tier platform-adaptive theme system.
 - **`SecureCredentialStore`** abstraction backed by `flutter_secure_storage` — Android `EncryptedSharedPreferences`, iOS / macOS Keychain, Windows Credential Manager, Linux libsecret, web encrypted IndexedDB (ADR-047)
 - **APRS-IS passcode** stored in platform secure storage — never SharedPreferences
 - **`ConnectionCredentials`** value object — connection core never imports `StationSettingsService` directly (ADR-048)
-- **Stadia Maps API key** — read from `--dart-define=STADIA_MAPS_API_KEY` at build; never committed; CI uses GitHub Actions secret
 - **No telemetry** — no analytics SDK, no crash reporter, no remote logging
 - **Web credentials** — encrypted IndexedDB but not hardware-backed; explicit warning UX deferred (`FUTURE_FEATURES.md`)
 

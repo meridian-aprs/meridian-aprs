@@ -128,9 +128,10 @@ class AboutSettingsContent extends StatelessWidget {
         ),
         ListTile(
           title: const Text('Map Tiles'),
-          subtitle: const Text('Stadia Maps'),
+          subtitle: const Text('OpenFreeMap © OpenMapTiles'),
           trailing: const Icon(Symbols.open_in_new, size: 16),
-          onTap: () => _launchUri(Uri.parse('https://stadiamaps.com'), context),
+          onTap: () =>
+              _launchUri(Uri.parse('https://openfreemap.org'), context),
         ),
         ListTile(
           title: const Text('Open Source Licenses'),

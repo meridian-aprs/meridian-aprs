@@ -8,6 +8,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   flutter_secure_storage_windows
   geolocator_windows
   local_notifier
+  maplibre_native
   permission_handler_windows
   universal_ble
   url_launcher_windows

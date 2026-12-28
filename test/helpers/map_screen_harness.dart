@@ -1,11 +1,10 @@
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
-import 'package:meridian_aprs/map/meridian_tile_provider.dart';
+import 'package:meridian_aprs/map/base_map.dart';
 import 'package:meridian_aprs/screens/map_screen.dart';
 import 'package:meridian_aprs/services/background_service_manager.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
@@ -32,6 +31,8 @@ Future<({StationService service, ConnectionRegistry registry})> pumpMapScreen(
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  BaseMap.debugOverlaysOnly = true;
+  addTearDown(() => BaseMap.debugOverlaysOnly = false);
 
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -103,25 +104,10 @@ Future<({StationService service, ConnectionRegistry registry})> pumpMapScreen(
           value: bgServiceManager,
         ),
       ],
-      child: MaterialApp(
-        home: MapScreen(service: service, tileProvider: _BlankTiles()),
-      ),
+      child: MaterialApp(home: MapScreen(service: service)),
     ),
   );
   await tester.pump();
 
   return (service: service, registry: registry);
-}
-
-/// Blank tiles, so that no test uses the network or a tile cache on disk.
-class _BlankTiles extends TileProvider implements MeridianTileProvider {
-  @override
-  String tileUrl(Brightness brightness) => '{z}/{x}/{y}';
-
-  @override
-  TileProvider buildTileProvider() => this;
-
-  @override
-  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) =>
-      MemoryImage(TileProvider.transparentImage);
 }

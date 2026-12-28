@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
 import 'package:meridian_aprs/theme/theme_controller.dart';
+import 'package:meridian_aprs/map/base_map.dart';
 import 'package:meridian_aprs/screens/map_screen.dart';
 import 'package:meridian_aprs/services/background_service_manager.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
@@ -23,6 +24,8 @@ void main() {
   testWidgets('MapScreen renders without throwing', (
     WidgetTester tester,
   ) async {
+    BaseMap.debugOverlaysOnly = true;
+    addTearDown(() => BaseMap.debugOverlaysOnly = false);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final themeController = await ThemeController.create();

@@ -25,7 +25,7 @@ When you change behavior, **update those docs and point at them** — don't re-d
 | Layer | Technology |
 |---|---|
 | Framework | Flutter (stable channel) |
-| Map | flutter_map + OpenStreetMap tiles |
+| Map | flutter_map + MapLibre vector layer, OpenFreeMap tiles (ADR-078) |
 | BLE | universal_ble (BSD-3-Clause; replaced flutter_blue_plus per ADR-068, after the v2 GPL-incompatibility of ADR-065) |
 | Serial/USB | flutter_libserialport |
 | APRS-IS | Direct TCP to `rotate.aprs2.net:14580` (WebSocket proxy on web) |
@@ -105,13 +105,7 @@ Keep these current as the project evolves — they are the source of truth this 
 ## Local Development
 
 ### Map Tiles
-Stadia Maps serves the map tiles and requires an API key. The key is never committed — see `.env.example` for the template.
-
-```bash
-flutter run --dart-define=STADIA_MAPS_API_KEY=your_key_here
-```
-
-For CI/CD, set `STADIA_MAPS_API_KEY` as a GitHub Actions secret.
+OpenFreeMap serves the vector map (ADR-078). It needs no API key; `flutter run` is enough.
 
 ---
 

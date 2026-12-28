@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../../map/base_map.dart';
 import '../../../screens/location_picker_screen.dart';
 import '../../../services/station_settings_service.dart';
 import '../../../ui/utils/platform_route.dart';
@@ -144,10 +145,6 @@ class _LocationPageState extends State<LocationPage> {
   }
 
   Widget _buildMapPreview(ThemeData theme, ColorScheme colorScheme) {
-    final isDark = theme.brightness == Brightness.dark;
-    final tileUrl = isDark
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
     final pin = LatLng(_resolvedLat!, _resolvedLon!);
 
     return ClipRRect(
@@ -163,29 +160,29 @@ class _LocationPageState extends State<LocationPage> {
             ),
           ),
           children: [
-            TileLayer(
-              urlTemplate: tileUrl,
-              userAgentPackageName: 'com.meridianaprs.app',
-              subdomains: isDark ? const ['a', 'b', 'c', 'd'] : const [],
-            ),
-            MarkerLayer(
-              markers: [
-                Marker(
-                  point: pin,
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.topCenter,
-                  child: Icon(
-                    Symbols.location_on,
-                    size: 40,
-                    color: colorScheme.error,
-                    shadows: const [
-                      Shadow(blurRadius: 4, color: Colors.black38),
-                    ],
-                  ),
+            BaseMap(
+              overlays: [
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: pin,
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.topCenter,
+                      child: Icon(
+                        Symbols.location_on,
+                        size: 40,
+                        color: colorScheme.error,
+                        shadows: const [
+                          Shadow(blurRadius: 4, color: Colors.black38),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
+            const MapAttribution(),
           ],
         ),
       ),

@@ -7,8 +7,6 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:provider/provider.dart';
 
-import '../../map/meridian_tile_provider.dart';
-
 import '../../core/connection/connection_registry.dart';
 import '../../core/packet/station.dart';
 import '../../screens/connection_screen.dart';
@@ -37,8 +35,6 @@ class TabletScaffold extends StatefulWidget {
     required this.service,
     required this.mapController,
     required this.renderData,
-    required this.tileUrl,
-    required this.meridianTileProvider,
     required this.onNavigateToSettings,
     this.overlayMarkers = const <Marker>[],
     this.initialCenter = const LatLng(39.0, -77.0),
@@ -56,8 +52,6 @@ class TabletScaffold extends StatefulWidget {
   final MapController mapController;
   final ValueListenable<MapRenderData> renderData;
   final List<Marker> overlayMarkers;
-  final String tileUrl;
-  final MeridianTileProvider meridianTileProvider;
   final VoidCallback onNavigateToSettings;
   final LatLng initialCenter;
   final double initialZoom;
@@ -313,9 +307,6 @@ class _TabletScaffoldState extends State<TabletScaffold> {
                         mapController: widget.mapController,
                         renderData: widget.renderData,
                         overlayMarkers: widget.overlayMarkers,
-                        tileUrl: widget.tileUrl,
-                        tileProvider: widget.meridianTileProvider
-                            .buildTileProvider(),
                         connectionStatus: status,
                         initialCenter: widget.initialCenter,
                         initialZoom: widget.initialZoom,

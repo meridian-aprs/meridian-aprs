@@ -276,7 +276,7 @@ if (!kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
 
 `DynamicColorBuilder` wraps `MaterialApp` at the app root in `MeridianApp.build()`. It returns null schemes on platforms that don't support dynamic color — `buildAndroidTheme` handles this via the seed fallback.
 
-The map tile URL is theme-aware: light mode uses OSM standard tiles; dark mode uses CartoDB dark tiles (subdomain rotation via `{s}`).
+`BaseMap` (`lib/map/base_map.dart`) draws the OpenFreeMap vector map in a light or dark style to match the theme. `OpenFreeMap` (`lib/map/open_free_map.dart`) hides the data version in tile URLs from MapLibre, so that downloaded areas survive new data (ADR-078).
 
 ### Brand Assets
 
@@ -664,7 +664,8 @@ The APRS-IS passcode migrated from plaintext SharedPreferences to `SecureCredent
 
 | Package | Purpose |
 |---|---|
-| `flutter_map` | Map rendering with OpenStreetMap tiles |
+| `flutter_map` | Map gestures, markers and tracks |
+| `flutter_map_maplibre`, `maplibre` | Vector base map and offline areas (OpenFreeMap) |
 | `flutter_blue_plus` | BLE transport (KISS/BLE) |
 | `flutter_libserialport` | USB serial transport (KISS/USB) |
 | `geolocator` | GPS/location access for beaconing (added v0.5) |

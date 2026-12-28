@@ -22,6 +22,8 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../map/base_map.dart';
+
 /// A single result returned by the Nominatim geocoder.
 class _GeoResult {
   const _GeoResult({required this.displayName, required this.position});
@@ -158,10 +160,6 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final tileUrl = isDark
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
     return Scaffold(
       appBar: AppBar(
@@ -294,32 +292,33 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                     onTap: _onMapTap,
                   ),
                   children: [
-                    TileLayer(
-                      urlTemplate: tileUrl,
-                      userAgentPackageName: 'com.meridianaprs.app',
-                      subdomains: isDark
-                          ? const ['a', 'b', 'c', 'd']
-                          : const [],
-                    ),
-                    if (_pin != null)
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: _pin!,
-                            width: 40,
-                            height: 40,
-                            alignment: Alignment.topCenter,
-                            child: Icon(
-                              Symbols.location_on,
-                              size: 40,
-                              color: theme.colorScheme.error,
-                              shadows: const [
-                                Shadow(blurRadius: 4, color: Colors.black38),
-                              ],
-                            ),
+                    BaseMap(
+                      overlays: [
+                        if (_pin != null)
+                          MarkerLayer(
+                            markers: [
+                              Marker(
+                                point: _pin!,
+                                width: 40,
+                                height: 40,
+                                alignment: Alignment.topCenter,
+                                child: Icon(
+                                  Symbols.location_on,
+                                  size: 40,
+                                  color: theme.colorScheme.error,
+                                  shadows: const [
+                                    Shadow(
+                                      blurRadius: 4,
+                                      color: Colors.black38,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                      ],
+                    ),
+                    const MapAttribution(),
                   ],
                 ),
 

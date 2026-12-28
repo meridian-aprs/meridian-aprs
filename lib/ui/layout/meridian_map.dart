@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/packet/station.dart';
 import '../../core/transport/aprs_transport.dart' show ConnectionStatus;
+import '../../map/base_map.dart';
 import '../../services/station_service.dart';
 import '../utils/wx_data.dart';
 import '../widgets/station_info_sheet.dart';
@@ -42,9 +43,7 @@ class MeridianMap extends StatelessWidget {
     super.key,
     required this.mapController,
     required this.renderData,
-    required this.tileUrl,
     this.overlayMarkers = const <Marker>[],
-    this.tileProvider,
     this.connectionStatus = ConnectionStatus.disconnected,
     this.initialCenter = const LatLng(39.0, -77.0),
     this.initialZoom = 9.0,
@@ -69,13 +68,6 @@ class MeridianMap extends StatelessWidget {
   /// Transient markers drawn on top of [renderData]'s markers — e.g. the
   /// long-press pin. Owned by MapScreen state, changes rarely (user action).
   final List<Marker> overlayMarkers;
-
-  /// Stadia Maps tile URL with `{z}`, `{x}`, `{y}` placeholders.
-  final String tileUrl;
-
-  /// Optional tile provider — use a [CachedTileProvider] to avoid redundant
-  /// network requests. Falls back to flutter_map's default when null.
-  final TileProvider? tileProvider;
 
   final ConnectionStatus connectionStatus;
   final LatLng initialCenter;
@@ -130,36 +122,30 @@ class MeridianMap extends StatelessWidget {
                 : null,
           ),
           children: [
-            TileLayer(
-              urlTemplate: tileUrl,
-              tileProvider: tileProvider,
-              userAgentPackageName: 'com.meridianaprs.app',
-            ),
-            // Marker + polyline layers rebuild only when [renderData] changes
-            // (per-packet, debounced) — the TileLayer above and the chrome
-            // around the map do not (#51).
-            ValueListenableBuilder<MapRenderData>(
-              valueListenable: renderData,
-              builder: (_, data, _) => PolylineLayer(
-                polylines: showTracks
-                    ? data.trackPolylines
-                    : const <Polyline>[],
-              ),
-            ),
-            ValueListenableBuilder<MapRenderData>(
-              valueListenable: renderData,
-              builder: (_, data, _) => MarkerLayer(
-                markers: overlayMarkers.isEmpty
-                    ? data.markers
-                    : [...data.markers, ...overlayMarkers],
-              ),
+            // The overlays rebuild when [renderData] changes (per-packet,
+            // debounced); the base map and the chrome around it do not (#51).
+            BaseMap(
+              overlays: [
+                ValueListenableBuilder<MapRenderData>(
+                  valueListenable: renderData,
+                  builder: (_, data, _) => PolylineLayer(
+                    polylines: showTracks
+                        ? data.trackPolylines
+                        : const <Polyline>[],
+                  ),
+                ),
+                ValueListenableBuilder<MapRenderData>(
+                  valueListenable: renderData,
+                  builder: (_, data, _) => MarkerLayer(
+                    markers: overlayMarkers.isEmpty
+                        ? data.markers
+                        : [...data.markers, ...overlayMarkers],
+                  ),
+                ),
+              ],
             ),
             const _ScaleBarLayer(),
-            ExpandableAttributionLayer(
-              expandedBuilder: (_) => const Text(
-                '© Stadia Maps  © OpenMapTiles  © OpenStreetMap contributors',
-              ),
-            ),
+            const MapAttribution(),
           ],
         ),
         if (connectionStatus == ConnectionStatus.connecting)

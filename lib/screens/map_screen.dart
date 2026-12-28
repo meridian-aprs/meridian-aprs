@@ -9,7 +9,6 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../config/app_config.dart';
 import '../core/connection/aprs_is_connection.dart';
 import '../core/connection/aprs_is_filter_config.dart';
 import '../core/connection/ble_connection.dart';
@@ -17,7 +16,6 @@ import '../core/connection/connection_registry.dart';
 import '../core/packet/station.dart';
 import '../core/packet/symbol_resolver.dart';
 import '../core/transport/ble_constants.dart';
-import '../map/meridian_tile_provider.dart';
 import '../services/beaconing_service.dart';
 import '../services/station_service.dart';
 import '../services/station_settings_service.dart';
@@ -25,7 +23,6 @@ import '../services/tx_service.dart';
 import '../ui/layout/map_render_data.dart';
 import '../ui/layout/responsive_layout.dart';
 import '../ui/widgets/map_filter_panel.dart';
-import '../theme/theme_controller.dart';
 import '../ui/widgets/aprs_symbol_widget.dart';
 import '../ui/utils/distance_formatter.dart';
 import '../ui/utils/maidenhead.dart';
@@ -39,15 +36,10 @@ import 'settings_screen.dart';
 /// Root screen that owns the [StationService] lifecycle and builds the
 /// adaptive layout.
 ///
-/// Map tile URL is theme-aware: light mode uses Stadia `alidade_smooth` tiles,
-/// dark mode uses `alidade_smooth_dark`. The theme is read from
-/// [ThemeController] and the system brightness is used to resolve
-/// [ThemeMode.system].
 class MapScreen extends StatefulWidget {
   const MapScreen({
     super.key,
     required this.service,
-    this.tileProvider,
     this.callsign = 'NOCALL',
     this.ssid = 0,
     this.initialLat = 39.0,
@@ -57,9 +49,6 @@ class MapScreen extends StatefulWidget {
 
   final StationService service;
 
-  /// Tile provider with disk cache. When null (e.g. from the onboarding path),
-  /// a memory-only fallback is used for the session.
-  final MeridianTileProvider? tileProvider;
   final String callsign;
 
   /// SSID suffix (0 = no suffix, 1–15 appended as `-N`).
@@ -75,7 +64,6 @@ class MapScreen extends StatefulWidget {
 
 class _MapScreenState extends State<MapScreen> {
   late final StationService _service;
-  late final MeridianTileProvider _tileProvider;
   final _mapController = MapController();
 
   /// Per-packet-changing map render state (markers, polylines, counts, WX).
@@ -123,7 +111,6 @@ class _MapScreenState extends State<MapScreen> {
   void initState() {
     super.initState();
     _service = widget.service;
-    _tileProvider = widget.tileProvider ?? _UncachedTileProvider();
     _service.stationUpdates.listen(_onStationsUpdated);
     // Seed the display-setting diff so the first per-packet notify is a no-op.
     _lastMaxAge = _service.stationMaxAgeMinutes;
@@ -218,7 +205,6 @@ class _MapScreenState extends State<MapScreen> {
     _service.removeListener(_onServiceSettingChanged);
     _renderData.dispose();
     _settingsRef?.removeListener(_onFilterSettingsChanged);
-    _tileProvider.dispose();
     super.dispose();
   }
 
@@ -764,13 +750,6 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final themeController = context.watch<ThemeController>();
-    final brightness = switch (themeController.themeMode) {
-      ThemeMode.light => Brightness.light,
-      ThemeMode.dark => Brightness.dark,
-      ThemeMode.system => MediaQuery.of(context).platformBrightness,
-    };
-
     // select, not watch: this build() only needs three display settings to
     // label/badge the filter chrome. StationService notifies per packet, so a
     // watch here would re-run build() (and rebuild the whole scaffold) on every
@@ -814,8 +793,6 @@ class _MapScreenState extends State<MapScreen> {
       mapController: _mapController,
       renderData: _renderData,
       overlayMarkers: overlayMarkers,
-      tileUrl: _tileProvider.tileUrl(brightness),
-      meridianTileProvider: _tileProvider,
       onNavigateToSettings: _navigateToSettings,
       initialCenter: LatLng(widget.initialLat, widget.initialLon),
       initialZoom: widget.initialZoom,
@@ -1123,24 +1100,4 @@ class _InfoRow extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Fallback tile provider used when no cached provider is supplied
-/// (e.g. the onboarding path or tests). Uses flutter_map's built-in
-/// NetworkTileProvider — no Dio client, no lingering timers.
-class _UncachedTileProvider implements MeridianTileProvider {
-  @override
-  String tileUrl(Brightness brightness) {
-    final style = brightness == Brightness.dark
-        ? 'alidade_smooth_dark'
-        : 'alidade_smooth';
-    return 'https://tiles.stadiamaps.com/tiles/$style/{z}/{x}/{y}.png'
-        '?api_key=${AppConfig.stadiaMapsApiKey}';
-  }
-
-  @override
-  TileProvider buildTileProvider() => NetworkTileProvider();
-
-  @override
-  void dispose() {}
 }

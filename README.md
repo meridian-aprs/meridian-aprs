@@ -32,7 +32,7 @@ Primary brand color: `#4D1D8C` — a saturated, warm-leaning purple. Icon assets
 
 ## Features
 
-- **Live map** — Real-time station positions on Stadia Maps tiles, with track history, time filtering, marker clustering, and station-type filters
+- **Live map** — Real-time station positions on OpenFreeMap vector maps, with track history, time filtering, marker clustering, and station-type filters
 - **APRS-IS** — Direct connection to the APRS Internet Service network
 - **KISS TNC** — USB serial and Bluetooth LE TNC support
 - **Full packet parsing** — AX.25/APRS decoder in pure Dart (Mic-E, objects, messages, weather, and more)
@@ -96,17 +96,15 @@ Additional TNC hardware will be tested and added as the project matures. If you'
 git clone https://github.com/epasch/meridian-aprs.git
 cd meridian-aprs
 flutter pub get
-flutter run --dart-define=STADIA_MAPS_API_KEY=your_key_here
+flutter run
 ```
-
-> A free [Stadia Maps](https://stadiamaps.com) API key is required for map tiles. See `.env.example` for setup instructions.
 
 To target a specific platform:
 
 ```bash
-flutter run --dart-define=STADIA_MAPS_API_KEY=your_key_here -d macos
-flutter run --dart-define=STADIA_MAPS_API_KEY=your_key_here -d android
-flutter run --dart-define=STADIA_MAPS_API_KEY=your_key_here -d linux
+flutter run -d macos
+flutter run -d android
+flutter run -d linux
 ```
 
 ### Build
