@@ -1,16 +1,32 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meridian_aprs/database/meridian_database.dart';
 import 'package:meridian_aprs/map/open_free_map.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
 import 'package:meridian_aprs/services/restore_check.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/test_database.dart';
+
 void main() {
   late Directory phone;
   late SharedPreferences prefs;
+  late MeridianDatabase db;
 
   setUp(() async {
+    db = buildTestDatabase();
+    addTearDown(db.close);
+    await db
+        .into(db.outgoingBulletins)
+        .insert(
+          OutgoingBulletinsCompanion.insert(
+            addressee: 'BLN0',
+            body: 'Net tonight',
+            intervalSeconds: 1800,
+            createdAt: 0,
+          ),
+        );
     phone = await Directory.systemTemp.createTemp('restore_check');
     addTearDown(() => phone.delete(recursive: true));
     SharedPreferences.setMockInitialValues({
@@ -21,27 +37,32 @@ void main() {
     prefs = await SharedPreferences.getInstance();
   });
 
+  Future<bool> bulletinOn() async =>
+      (await db.select(db.outgoingBulletins).getSingle()).enabled;
+
   test('an update and normal launches change nothing', () async {
-    expect(await settleRestoredBackup(prefs, phone), isFalse);
-    expect(await settleRestoredBackup(prefs, phone), isFalse);
+    expect(await settleRestoredBackup(prefs, db, phone), isFalse);
+    expect(await settleRestoredBackup(prefs, db, phone), isFalse);
     expect(prefs.getBool(BeaconingService.keyActive), isTrue);
     expect(prefs.getBool(OpenFreeMap.offlineOnlyKey), isTrue);
+    expect(await bulletinOn(), isTrue);
   });
 
-  test('a restored backup starts with beaconing and offline only off, '
-      'once', () async {
-    await settleRestoredBackup(prefs, phone);
+  test('a restored backup starts with beaconing, bulletins and offline only '
+      'off, once', () async {
+    await settleRestoredBackup(prefs, db, phone);
     // The new phone gets the settings, but not the file.
     final newPhone = await Directory.systemTemp.createTemp('restore_check');
     addTearDown(() => newPhone.delete(recursive: true));
 
-    expect(await settleRestoredBackup(prefs, newPhone), isTrue);
+    expect(await settleRestoredBackup(prefs, db, newPhone), isTrue);
     expect(prefs.getBool(BeaconingService.keyActive), isNull);
     expect(prefs.getBool(OpenFreeMap.offlineOnlyKey), isNull);
+    expect(await bulletinOn(), isFalse);
     expect(prefs.getString('user_callsign'), 'W1AW');
 
     await prefs.setBool(BeaconingService.keyActive, true);
-    expect(await settleRestoredBackup(prefs, newPhone), isFalse);
+    expect(await settleRestoredBackup(prefs, db, newPhone), isFalse);
     expect(prefs.getBool(BeaconingService.keyActive), isTrue);
   });
 
