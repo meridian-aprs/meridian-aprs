@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'services/notification_service.dart';
 import 'ui/widgets/in_app_banner_overlay.dart';
 
+import 'config/bundled_licenses.dart';
 import 'core/connection/aprs_is_connection.dart';
 import 'core/connection/ble_connection.dart';
 import 'core/connection/classic_bt_connection.dart';
@@ -78,6 +79,7 @@ Future<void> main() async {
     'assets/aprs-deviceid/tocalls.dense.json',
   );
   DeviceResolver.loadFromJson(deviceJson);
+  registerBundledLicenses();
 
   if (!kIsWeb) {
     // Initialise foreground task communication port before any isolates start.
