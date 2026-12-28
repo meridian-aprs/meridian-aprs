@@ -671,7 +671,7 @@ The APRS-IS passcode migrated from plaintext SharedPreferences to `SecureCredent
 | `geolocator` | GPS/location access for beaconing (added v0.5) |
 | `flutter_foreground_task` | Android foreground service keepalive (added v0.7) |
 | `permission_handler` | Android permission requests (background location, notifications); iOS background location check (added v0.7, upgraded ^12.0.1 in v0.9) |
-| `live_activities` | iOS Live Activity bridge — Dart → ActivityKit → Lock Screen / Dynamic Island (added v0.9) |
+| `live_activities` | iOS Live Activity bridge — Dart → ActivityKit → Lock Screen / Dynamic Island (added v0.9). Its Android half needs Firebase, which `android/app/build.gradle.kts` leaves out |
 | `flutter_local_notifications` | System notification dispatch on Android, iOS, and macOS; inline reply via RemoteInput/UNTextInputAction (added v0.11) |
 | `local_notifier` | Desktop system tray toast notifications on macOS, Windows, and Linux (added v0.11) |
 | `provider` | ChangeNotifier wiring throughout service layer |
