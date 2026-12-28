@@ -9,7 +9,7 @@
 
 Meridian is an open-source, cross-platform APRS client built with Flutter. It brings Automatic Packet Reporting System to a clean, modern interface — whether you're tracking stations on a map, messaging other operators, or beaconing your position via a TNC or APRS-IS.
 
-[![Build](https://img.shields.io/github/actions/workflow/status/epasch/meridian-aprs/ci.yml?branch=main&style=flat-square)](https://github.com/epasch/meridian-aprs/actions)
+[![Build](https://img.shields.io/github/actions/workflow/status/meridian-aprs/meridian-aprs/ci.yml?branch=main&style=flat-square)](https://github.com/meridian-aprs/meridian-aprs/actions)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=flat-square&logo=flutter)](https://flutter.dev)
 ![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=flat-square)
@@ -33,8 +33,9 @@ Primary brand color: `#4D1D8C` — a saturated, warm-leaning purple. Icon assets
 ## Features
 
 - **Live map** — Real-time station positions on OpenFreeMap vector maps, with track history, time filtering, marker clustering, and station-type filters
+- **Offline maps** — Save map areas ahead of time and use them without a connection (all platforms except web)
 - **APRS-IS** — Direct connection to the APRS Internet Service network
-- **KISS TNC** — USB serial and Bluetooth LE TNC support
+- **KISS TNC** — USB serial, Bluetooth LE, and Classic Bluetooth (Android) TNC support
 - **Full packet parsing** — AX.25/APRS decoder in pure Dart (Mic-E, objects, messages, weather, and more)
 - **Position beaconing** — SmartBeaconing™, fixed interval, and manual transmit modes
 - **APRS messaging** — One-to-one messaging with retry and ACK handling, plus groups (CQ/QST/ALL/custom) and bulletins (BLN0–9 + named)
@@ -57,6 +58,8 @@ Primary brand color: `#4D1D8C` — a saturated, warm-leaning purple. Icon assets
 | Linux    | ✅ Supported |
 | Web      | ⚠️ Partial — APRS-IS via WebSocket proxy; Web Serial and Web Bluetooth are Chromium-only |
 
+Meridian needs iOS 15 or later, or macOS 14.3 or later. On Windows and Linux, the map needs a graphics driver with Vulkan 1.1. Offline maps are not available on the web.
+
 > **Web credential note:** On the web platform, the APRS-IS passcode is stored in browser-encrypted IndexedDB (via the Web Crypto API) rather than a hardware-backed keystore. This offers lower tamper-resistance than native OS keystores on Android, iOS, macOS, Windows, and Linux. The web platform is a secondary target.
 
 ---
@@ -75,6 +78,7 @@ Meridian has been tested with the following hardware:
 |--------|------------|----------|--------|
 | Mobilinkd TNC4 | Bluetooth LE | Android, iOS | ✅ Tested |
 | Mobilinkd TNC4 | USB Serial | Linux | ✅ Tested |
+| Kenwood TH-D75 | Classic Bluetooth | Android | ✅ Tested |
 
 Beyond the tested devices above, Meridian auto-recognizes a range of known BLE-KISS hardware — Mobilinkd TNC3/TNC4, PicoAPRS, B.B. Link, BTECH UV-Pro, Vero VR-N76/VR-N7500, Radioddity GA-5WB, and ESP32-based KISS TNCs — surfacing friendly model names during Bluetooth setup.
 
@@ -93,11 +97,13 @@ Additional TNC hardware will be tested and added as the project matures. If you'
 ### Clone and Run
 
 ```bash
-git clone https://github.com/epasch/meridian-aprs.git
+git clone https://github.com/meridian-aprs/meridian-aprs.git
 cd meridian-aprs
 flutter pub get
 flutter run
 ```
+
+No API keys are needed.
 
 To target a specific platform:
 
@@ -126,8 +132,8 @@ flutter build linux        # Linux
 | v0.1 – v0.20 — Foundation through BLE plugin replacement | ✅ Complete |
 | v0.21 — Classic Bluetooth SPP | ✅ Android (desktop deferred) |
 | v0.22 — Polish & accessibility | ✅ Complete |
-| v0.23 — Offline maps | 🔜 Next |
-| v1.0 — Launch (signing, store submission) | 🔜 Planned |
+| v0.23 — Offline maps | ✅ Complete |
+| v1.0 — Launch (signing, store submission) | 🔜 Next |
 
 This is a highlights view. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full milestone breakdown.
 
@@ -136,6 +142,7 @@ This is a highlights view. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full
 ## Credits & Acknowledgements
 
 - **APRS device identification data** — [aprsorg/aprs-deviceid](https://github.com/aprsorg/aprs-deviceid) by Heikki Hannikainen (OH7LZB) and contributors, licensed under [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/).
+- **Map data** — © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), served by [OpenFreeMap](https://openfreemap.org) using [OpenMapTiles](https://openmaptiles.org).
 - **Inter typeface** — by Rasmus Andersson, licensed under [SIL Open Font License](https://scripts.sil.org/OFL).
 
 ---
@@ -150,8 +157,8 @@ Meridian APRS is licensed under the [GNU General Public License v3.0](LICENSE).
 
 - [meridianaprs.com](https://meridianaprs.com)
 - [meridianaprs.app](https://meridianaprs.app)
-- [Issue Tracker](https://github.com/epasch/meridian-aprs/issues)
-- [Discussions](https://github.com/epasch/meridian-aprs/discussions)
+- [Issue Tracker](https://github.com/meridian-aprs/meridian-aprs/issues)
+- [Discussions](https://github.com/meridian-aprs/meridian-aprs/discussions)
 
 ---
 

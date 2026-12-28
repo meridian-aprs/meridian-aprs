@@ -28,7 +28,7 @@ Each milestone represents a shippable increment with a focused scope. Features d
 | v0.20 — BLE Plugin Replacement | Replaced `flutter_blue_plus` with `universal_ble` (BSD-3-Clause) behind the `BleDeviceAdapter` seam (#114, ADR-068) | ✅ Complete |
 | v0.21 — Classic Bluetooth SPP | Classic Bluetooth SPP transport for KISS TNCs (ADR-069). Android shipped & hardware-validated on a TH-D75; desktop (Linux/Windows/macOS) carried forward to a follow-on phase; iOS excluded by platform restriction | ✅ Android shipped |
 | v0.22 — Polish & A11y | Pre-launch polish — accessibility audit, iOS adaptive widget consistency, screen refactors, remaining widget tests; messaging / APRS-IS / TNC reliability fixes | ✅ Complete |
-| v0.23 — Offline Maps | Saved map areas for portable / field / SAR use without cell service, on OpenFreeMap vector maps (ADR-078) | 🔄 In progress |
+| v0.23 — Offline Maps | Saved map areas for portable / field / SAR use without cell service, on OpenFreeMap vector maps (ADR-078) | ✅ Complete |
 | v1.0 — Launch | Final release pipeline — Android signing, iOS App Group, release-build CI, physical-device validation, tocall bump, store submission | — |
 
 > **v0.15 and v0.16 numbers are skipped.** They were used historically as the "Battery & Performance" and "Bug Triage" milestones; the 2026-04-25 reorganization split that scope across v0.18/v0.19/v0.20 and the numbers are not reused.
@@ -260,16 +260,18 @@ Added along the way:
 
 ---
 
-### v0.23 — Offline Maps
+### v0.23 — Offline Maps ✅ Complete
 
 Save map areas for portable / field / SAR use without cell service. The map moves from Stadia raster tiles to OpenFreeMap vector tiles, whose terms allow it (ADR-078). Every platform except web gets offline areas.
 
 In order:
 
-- Keep downloaded areas working after OpenFreeMap publishes new data (#189) — may change how areas are stored, so it comes first
-- Switch the main map and location pickers to OpenFreeMap; remove Stadia and its API key (#188)
+- ✅ Keep downloaded areas working after OpenFreeMap publishes new data (#189)
+- ✅ Switch the main map and location pickers to OpenFreeMap; remove Stadia and its API key (#188)
 - ✅ Download, view, and delete offline areas (#190)
 - ✅ Outline saved areas on the map, offline-only setting, storage used and clearing (#191)
+
+Tried on a Pixel 10 Pro (Android 17), including airplane mode. Checks on iPhone, desktop, web, and older Android phones move to v1.0 (#188).
 
 ---
 
@@ -282,6 +284,7 @@ The release milestone — release pipeline, store readiness, and final field val
 - Overnight background survival on Android — battery-optimization exclusion, restart on boot, honest expectations in onboarding (#100)
 - Release-build CI — ProGuard/R8/archive validation for Android and iOS (#63)
 - Physical iPhone 16 Pro validation — Cupertino tier visual audit, iOS background beaconing, Live Activity, BLE TNC pairing (#92)
+- Map checks on iPhone, macOS, Windows, Linux, web, and older Android phones, including what the map shows without a Vulkan 1.1 driver (#188)
 - Real-world Smart Beaconing drive test — validate cadence under mixed-speed driving, tune defaults if needed (#93)
 - Tocall bump — `APMDN0` → next-tier `APMDN?` allocation as v1.0 ships (see Pending Items)
 - Final CI/CD and release pipeline review; App Store + Play Store submission
@@ -303,9 +306,9 @@ Items that were filed as issues but deferred without scheduling. Each is tracked
 
 - **Tocall:** `APMDN?` allocated via `aprsorg/aprs-deviceid` (2026-04-19, Hessu OH7LZB). `APMDN0` is the active tocall for v0.x. All `TODO(tocall)` markers removed; `AprsIdentity.tocall` is the canonical definition.
 - **macOS/Windows serial TNC testing:** Deferred from v0.4. Still pending physical hardware validation.
-- **Stadia Maps tier:** Free tier in use (non-commercial OSS). Upgrade to paid tier when monetization begins.
+- **Map hosting:** OpenFreeMap allows commercial use but guarantees no uptime. Before charging for the app, consider its paid plan or hosting the tiles ourselves (ADR-078).
 - **APRS Symbol Icon Set:** Deferred from v0.10. Standalone `meridian-aprs-symbols` repo (CC BY 4.0) — style guide, SVG generation, Figma polish, sprite sheets, integration into Meridian. Schedule TBD.
 
 ---
 
-*Last updated: 2026-12-27*
+*Last updated: 2026-12-28*

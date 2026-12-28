@@ -2368,4 +2368,5 @@ Rejected: staying on Stadia with a 100 MB cap on mobile, and asking users to sup
 - Browsing data has no size setting. MapLibre applies a limit only to the connection that sets it, and the map
   opens its own with the built-in 50 MB. The app shows the space used and can clear it, keeping saved areas.
 - The style also names its icon set by version. If that changes, an old area may lose icons, but not the map.
-- Not yet checked: iOS, macOS, Windows, Linux, and older Android phones.
+- Checked on a Pixel 10 Pro (Android 17). Not yet checked: iOS, macOS, Windows, Linux, and older Android phones
+  (#188).
