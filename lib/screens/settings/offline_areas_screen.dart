@@ -9,6 +9,7 @@ import '../../map/open_free_map.dart';
 import '../../ui/utils/confirm_dialog.dart';
 import '../../ui/utils/platform_route.dart';
 import 'offline_area_picker_screen.dart';
+import 'widgets/section_header.dart';
 
 /// Lists the map areas saved for offline use, and adds, updates and deletes
 /// them.
@@ -121,6 +122,35 @@ class _OfflineAreasScreenState extends State<OfflineAreasScreen> {
               area: area,
               active: area.id == id,
             ),
+          if (offline.toSave.isNotEmpty) ...[
+            const SectionHeader('From your backup'),
+            for (final area in offline.toSave)
+              // While it downloads it has a row above.
+              if (area.name != offline.activeName)
+                ListTile(
+                  leading: const Icon(Symbols.download),
+                  title: Text(area.name),
+                  subtitle: Text(
+                    map.offlineOnly
+                        ? 'Turn off Offline only first'
+                        : 'Tap to download',
+                  ),
+                  enabled: offline.loaded && id == null && !map.offlineOnly,
+                  onTap: () => unawaited(
+                    offline.save(
+                      area,
+                      pixelRatio: MediaQuery.devicePixelRatioOf(context),
+                    ),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Symbols.close),
+                    tooltip: 'Remove ${area.name} from this list',
+                    onPressed: id == null
+                        ? () => unawaited(offline.dismiss(area))
+                        : null,
+                  ),
+                ),
+          ],
           if (storage != null) ...[
             const Divider(),
             ListTile(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:dynamic_color/dynamic_color.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:maplibre/maplibre.dart' show OfflineManager;
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,6 +40,7 @@ import 'map/open_free_map.dart';
 import 'screens/map_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
 import 'services/background_service_manager.dart';
+import 'services/backup_file.dart';
 import 'services/beaconing_service.dart';
 import 'services/bulletin_scheduler.dart';
 import 'services/bulletin_service.dart';
@@ -46,6 +49,7 @@ import 'services/group_subscription_service.dart';
 import 'services/ios_background_service.dart';
 import 'services/message_service.dart';
 import 'services/messaging_settings_service.dart';
+import 'services/restore_check.dart';
 import 'services/station_service.dart';
 import 'services/station_settings_service.dart';
 import 'services/telemetry_service.dart';
@@ -54,6 +58,7 @@ import 'theme/android_theme.dart';
 import 'theme/desktop_theme.dart';
 import 'theme/ios_theme.dart';
 import 'screens/settings/advanced_mode_controller.dart';
+import 'screens/settings/backup_section.dart';
 import 'theme/theme_controller.dart';
 
 /// Global navigator key so [NotificationService] can push routes from outside
@@ -94,10 +99,27 @@ Future<void> main() async {
   // the same database connection. See ADR-062.
   final database = await openMeridianDatabase();
 
+  final prefs = await SharedPreferences.getInstance();
+
+  // Before anything reads the settings or the database.
+  final credentialStore = FlutterSecureCredentialStore();
+  RestoreOutcome? restored;
+  if (!kIsWeb) {
+    final directory = await getApplicationSupportDirectory();
+    if (Platform.isAndroid || Platform.isIOS) {
+      await settleRestoredBackup(prefs, database, directory);
+    }
+    restored = await applyScheduledRestore(
+      prefs: prefs,
+      database: database,
+      credentials: credentialStore,
+      directory: directory,
+    );
+  }
+
   // Load theme preference and onboarding state before the first frame.
   final themeController = await ThemeController.create();
   final advancedModeController = await AdvancedModeController.create();
-  final prefs = await SharedPreferences.getInstance();
 
   // Restore the BLE diagnostics ring buffer from persistence so the user can
   // copy a session log even after a process restart.
@@ -109,7 +131,6 @@ Future<void> main() async {
   // rather than from raw SharedPreferences below. The passcode is backed by
   // the platform secure store (Keychain / Keystore) via [FlutterSecureCredentialStore];
   // [load] primes the in-memory cache before any connection reads credentials.
-  final credentialStore = FlutterSecureCredentialStore();
   final stationSettings = StationSettingsService(prefs, store: credentialStore);
   await stationSettings.load();
 
@@ -299,7 +320,7 @@ Future<void> main() async {
   // Before the first map, which takes these settings when it starts.
   final openFreeMap = OpenFreeMap(prefs: prefs)..configure();
   final offlineAreas = OfflineManager.isSupported
-      ? OfflineAreas(checkForNewData: openFreeMap.checkForNewData)
+      ? OfflineAreas(prefs: prefs, checkForNewData: openFreeMap.checkForNewData)
       : null;
 
   final bgServiceManager = BackgroundServiceManager(
@@ -410,6 +431,13 @@ Future<void> main() async {
       ),
     ),
   );
+
+  if (restored != null) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = navigatorKey.currentContext;
+      if (context != null) unawaited(showRestoreOutcome(context, restored!));
+    });
+  }
 }
 
 class MeridianApp extends StatelessWidget {
