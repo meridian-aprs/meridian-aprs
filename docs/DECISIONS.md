@@ -2370,3 +2370,35 @@ Rejected: staying on Stadia with a 100 MB cap on mobile, and asking users to sup
 - The style also names its icon set by version. If that changes, an old area may lose icons, but not the map.
 - Checked on a Pixel 10 Pro (Android 17). Not yet checked: iOS, macOS, Windows, Linux, and older Android phones
   (#188).
+
+---
+
+## ADR-079: What the phone's own backup includes
+
+**Date:** 2026-12-28
+**Status:** Accepted
+**Milestone:** v0.24 — Backup & Restore (#197)
+
+### Context
+
+Android backs up every app by default, and had no rules for Meridian. It skips an app over 25 MB. Map data shares a
+folder with the database and alone reached 36 MB on a Pixel 10 Pro, where messages, stations and packets took about
+1 MB. iCloud backs up the same folder, and Apple asks apps to leave out data that can be downloaded again.
+
+### Decision
+
+- Android backs up an explicit list: `meridian.db`, its journal files, and `FlutterSharedPreferences.xml`. New files
+  are left out unless added. The same list applies to moving directly from phone to phone.
+- iOS leaves out `maplibre_native.db`. `AppDelegate` marks it at launch and when the app goes to the background.
+- The passcode is not in the Android backup, since its key never leaves the phone. The Connection screen says when
+  none is saved.
+- After a restore, beaconing is off, because the old phone may still be on the air. "Offline only" is off too, because
+  saved map areas do not come back. `settleRestoredBackup` detects a restore by an ID that is in the settings but not
+  in its own file, which is never backed up.
+
+### Consequences
+
+- Saved map areas have to be downloaded again.
+- The packet log shares a database with messages, so a very busy feed kept for 30 days could still pass 25 MB. A
+  shorter packet history avoids that.
+- A backup made before this change is restored without the check.

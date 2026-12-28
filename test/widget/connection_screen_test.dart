@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meridian_aprs/core/connection/aprs_is_connection.dart';
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
+import 'package:meridian_aprs/core/transport/aprs_is_transport.dart';
 import 'package:meridian_aprs/screens/connection_screen.dart';
 import 'package:meridian_aprs/services/station_service.dart';
+import 'package:meridian_aprs/services/station_settings_service.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/fake_meridian_connection.dart';
+import '../helpers/fake_secure_credential_store.dart';
 import '../helpers/test_database.dart';
 
 void main() {
@@ -100,4 +106,86 @@ void main() {
     expect(aprsIs.status, ConnectionStatus.disconnected);
     expect(find.text('ACTIVE CONNECTIONS'), findsNothing);
   });
+
+  testWidgets('says when a login fails because no passcode is saved', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'user_callsign': 'W1AW',
+      'user_is_licensed': true,
+    });
+    final settings = StationSettingsService(
+      await SharedPreferences.getInstance(),
+      store: FakeSecureCredentialStore(),
+    );
+    final transport = _LoginTransport();
+    final aprsIs = AprsIsConnection(
+      transport,
+      credentials: settings.credentials,
+    );
+    final registry = ConnectionRegistry()..register(aprsIs);
+    final db = buildTestDatabase();
+    final service = StationService(
+      stationDao: db.stationDao,
+      packetDao: db.packetDao,
+    );
+    addTearDown(() async {
+      await service.stop();
+      await db.close();
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<StationService>.value(value: service),
+          ChangeNotifierProvider<ConnectionRegistry>.value(value: registry),
+          ChangeNotifierProvider<StationSettingsService>.value(value: settings),
+        ],
+        child: const MaterialApp(home: ConnectionScreen()),
+      ),
+    );
+    unawaited(aprsIs.connect());
+    await tester.pump();
+    transport.lineController.add('# logresp W1AW unverified, server T2TEST');
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('No passcode is saved'), findsOneWidget);
+
+    await settings.setPasscode('12345');
+    await tester.pump();
+    expect(find.textContaining('did not accept your passcode'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    unawaited(aprsIs.disconnect());
+    await tester.pump(const Duration(seconds: 1));
+  });
+}
+
+class _LoginTransport extends AprsIsTransport {
+  _LoginTransport() : super(host: 'fake.host', port: 0, loginLine: '');
+
+  final lineController = StreamController<String>.broadcast();
+  final _states = StreamController<ConnectionStatus>.broadcast();
+
+  @override
+  ConnectionStatus currentStatus = ConnectionStatus.disconnected;
+
+  @override
+  Stream<String> get lines => lineController.stream;
+
+  @override
+  Stream<ConnectionStatus> get connectionState => _states.stream;
+
+  @override
+  Future<void> connect() async =>
+      _states.add(currentStatus = ConnectionStatus.connected);
+
+  @override
+  Future<void> disconnect() async =>
+      _states.add(currentStatus = ConnectionStatus.disconnected);
+
+  @override
+  Future<void> dispose() => disconnect();
+
+  @override
+  void sendLine(String line) {}
 }
