@@ -4,7 +4,7 @@ A consolidated reference of what Meridian can do today, organized by user-facing
 
 > **Maintenance:** This document is generated and maintained by Claude Code as part of milestone close-out. When a milestone changes user-visible capabilities or platform behavior, update this file alongside `ROADMAP.md` and `DECISIONS.md`. Source of truth is the codebase, not aspiration — partially implemented or untested capabilities are flagged explicitly.
 
-**Last updated:** 2026-12-28 (v0.23 close-out — OpenFreeMap vector maps, offline areas)
+**Last updated:** 2026-12-28 (v0.24 close-out — system backups, backup file)
 
 ---
 
@@ -234,7 +234,7 @@ Three-tier platform-adaptive theme system.
 - **Web credentials** — encrypted IndexedDB but not hardware-backed; explicit warning UX deferred (`FUTURE_FEATURES.md`)
 
 - **System backup** — Android (cloud and phone to phone) and iCloud include messages, stations, packets and settings, but not map data. The Android backup leaves out the passcode. Beaconing and scheduled bulletins are off after a restore (ADR-079). Checked on a Pixel 10 Pro through Google's backup; phone-to-phone transfer and iPhone are not yet validated
-- **Backup file** — Settings → History & Storage saves settings, messages, bulletins and the list of saved map areas to a file, and restores it on any platform except web. Not encrypted; leaves out the passcode, stations and packets (ADR-080). Not yet validated on a device
+- **Backup file** — Settings → History & Storage saves settings, messages, bulletins and the list of saved map areas to a file, and restores it on any platform except web. Not encrypted; leaves out the passcode, stations and packets (ADR-080). Checked on a Pixel 10 Pro; other platforms, and moving between Android and iPhone, are not yet validated
 
 ### Explicit non-support
 - Biometric unlock — deferred (`FUTURE_FEATURES.md`)
@@ -320,6 +320,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 ## 14. Open Issues with Active User Impact
 
 - **#100 Android overnight background operation** — Android can kill the foreground service after several hours, which stops background receive and beaconing until the app is reopened. Mitigations scheduled for v1.0.
+- **#214 Web version doesn't build** — probably since v0.19. Everything listed for web in this document describes the code, not something that runs today.
 
 ---
 
