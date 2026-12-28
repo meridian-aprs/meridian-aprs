@@ -5,8 +5,8 @@
 
 *Last updated: [date]*
 
-Meridian APRS is a free, open source app for amateur radio, made by [name]. It has no accounts, ads or analytics, and we
-run no servers that receive your data.
+Meridian APRS is a free, open source app for amateur radio, made by Eric Pasch, KM4TJO. It has no accounts, ads or
+analytics, and we run no servers that receive your data.
 
 APRS itself is public. This page explains what stays on your device, what becomes public, and which other services the
 app contacts.
@@ -71,4 +71,4 @@ we don't collect information about anyone.
 
 ## Changes and contact
 
-If this policy changes, we will update this page and the date above. Questions: [contact address]
+If this policy changes, we will update this page and the date above. Questions: contact@meridianaprs.com

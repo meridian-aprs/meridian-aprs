@@ -46,11 +46,15 @@ YOUR DATA
 You need an amateur radio license to transmit, and an APRS-IS passcode to send over the internet. Without a license, you can still watch the map.
 
 What you send over APRS is public: anyone can receive it, and websites archive it.
+
+Made by Eric Pasch, KM4TJO.
 ```
 
 On the App Store, remove the line about classic Bluetooth, because iPhones don't support it.
 
-**Support address:** [address] · **Website:** https://meridianaprs.com · **Privacy policy:** [address, #202]
+**Support email:** support@meridianaprs.com · **Website:** https://meridianaprs.com · **Privacy policy:** [address, #202]
+
+The App Store also needs the address of a support page. It can be a page on the website that shows the email address.
 
 ## Google Play
 
