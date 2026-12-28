@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -24,8 +25,7 @@ class AboutSettingsContent extends StatelessWidget {
                 child: Column(
                   children: [
                     const MeridianWordmark.horizontal(height: 64),
-                    const SizedBox(height: 16),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 20),
                     Text(
                       'Version $kAppVersion',
                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -46,104 +46,104 @@ class AboutSettingsContent extends StatelessWidget {
                         color: theme.colorScheme.outline,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Inter typeface by Rasmus Andersson (SIL OFL)',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.outline,
-                      ),
-                    ),
                   ],
                 ),
               ),
             ),
           ),
         ),
-        ListTile(
-          leading: const Icon(Symbols.lock_outline),
-          title: const Text('Credential storage'),
-          subtitle: const Text(
-            'Passcode stored in platform secure storage (Keychain on iOS/macOS, EncryptedSharedPreferences on Android, Credential Manager on Windows, libsecret on Linux). Web: browser-encrypted IndexedDB — not hardware-backed.',
-          ),
+        const _LinkTile(
+          icon: Symbols.language,
+          title: 'Website',
+          subtitle: 'meridianaprs.com',
+          url: 'https://meridianaprs.com',
         ),
-        ListTile(
-          leading: const Icon(Icons.devices),
-          title: const Text('Device identification data'),
-          subtitle: const Text(
-            '© Heikki Hannikainen (OH7LZB) and contributors · CC BY-SA 2.0',
-          ),
-          trailing: const Icon(Symbols.open_in_new, size: 16),
-          onTap: () => _launchUri(
-            Uri.parse('https://github.com/aprsorg/aprs-deviceid'),
-            context,
-          ),
+        const _LinkTile(
+          icon: Symbols.code,
+          title: 'Source code',
+          subtitle: 'github.com/meridian-aprs/meridian-aprs',
+          url: 'https://github.com/meridian-aprs/meridian-aprs',
         ),
-        ListTile(
-          leading: const Icon(Symbols.code),
-          title: const Text('GitHub'),
-          subtitle: const Text('github.com/epasch/meridian-aprs'),
-          trailing: const Icon(Symbols.open_in_new, size: 16),
-          onTap: () => _launchUri(
-            Uri.parse('https://github.com/epasch/meridian-aprs'),
-            context,
+        if (kIsWeb)
+          const ListTile(
+            leading: Icon(Symbols.lock_outline),
+            title: Text('Passcode storage'),
+            subtitle: Text(
+              'Your browser keeps the passcode encrypted, but not in secure '
+              'hardware as the phone and desktop apps can.',
+            ),
           ),
-        ),
-        ListTile(
-          leading: const Icon(Symbols.language),
-          title: const Text('Website'),
-          subtitle: const Text('meridianaprs.com'),
-          trailing: const Icon(Symbols.open_in_new, size: 16),
-          onTap: () =>
-              _launchUri(Uri.parse('https://meridianaprs.com'), context),
-        ),
         const SectionHeader('Acknowledgements'),
-        ListTile(
-          title: const Text('APRS Symbol Graphics'),
-          subtitle: const Text(
-            'aprs.fi symbol set by Heikki Hannikainen OH7LZB',
-          ),
-          trailing: const Icon(Symbols.open_in_new, size: 16),
-          onTap: () => _launchUri(
-            Uri.parse('https://github.com/hessu/aprs-symbols'),
-            context,
-          ),
+        const _LinkTile(
+          title: 'Map data',
+          subtitle: '© OpenStreetMap contributors (ODbL)',
+          url: 'https://www.openstreetmap.org/copyright',
+        ),
+        const _LinkTile(
+          title: 'Map tiles',
+          subtitle: 'OpenFreeMap © OpenMapTiles',
+          url: 'https://openfreemap.org',
+        ),
+        const _LinkTile(
+          title: 'Map display',
+          subtitle: 'flutter_map and MapLibre',
+          url: 'https://github.com/fleaflet/flutter_map',
+        ),
+        const _LinkTile(
+          title: 'APRS symbols',
+          subtitle:
+              'Drawn by Heikki Hannikainen (OH7LZB), some based on earlier '
+              'work by others',
+          url: 'https://github.com/hessu/aprs-symbols/blob/master/COPYRIGHT.md',
+        ),
+        const _LinkTile(
+          title: 'APRS device list',
+          subtitle:
+              '© Heikki Hannikainen (OH7LZB) and contributors (CC BY-SA 2.0)',
+          url: 'https://github.com/aprsorg/aprs-deviceid',
+        ),
+        const _LinkTile(
+          title: 'Inter typeface',
+          subtitle: '© The Inter Project Authors (SIL OFL 1.1)',
+          url: 'https://rsms.me/inter/',
         ),
         ListTile(
-          title: const Text('Map Library'),
-          subtitle: const Text('flutter_map by Luka S and contributors'),
-          trailing: const Icon(Symbols.open_in_new, size: 16),
-          onTap: () => _launchUri(
-            Uri.parse('https://github.com/fleaflet/flutter_map'),
-            context,
-          ),
-        ),
-        ListTile(
-          title: const Text('Map Data'),
-          subtitle: const Text('© OpenStreetMap contributors'),
-          trailing: const Icon(Symbols.open_in_new, size: 16),
-          onTap: () => _launchUri(
-            Uri.parse('https://www.openstreetmap.org/copyright'),
-            context,
-          ),
-        ),
-        ListTile(
-          title: const Text('Map Tiles'),
-          subtitle: const Text('OpenFreeMap © OpenMapTiles'),
-          trailing: const Icon(Symbols.open_in_new, size: 16),
-          onTap: () =>
-              _launchUri(Uri.parse('https://openfreemap.org'), context),
-        ),
-        ListTile(
-          title: const Text('Open Source Licenses'),
+          title: const Text('Open source licenses'),
           trailing: const Icon(Symbols.chevron_right),
           onTap: () => showLicensePage(
             context: context,
             applicationName: 'Meridian APRS',
             applicationVersion: kAppVersion,
+            applicationLegalese: '© 2026 Eric Pasch · GPL v3',
           ),
         ),
         const SizedBox(height: 16),
       ],
+    );
+  }
+}
+
+class _LinkTile extends StatelessWidget {
+  const _LinkTile({
+    this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.url,
+  });
+
+  final IconData? icon;
+  final String title;
+  final String subtitle;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: icon == null ? null : Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Symbols.open_in_new, size: 16),
+      onTap: () => _launchUri(Uri.parse(url), context),
     );
   }
 }

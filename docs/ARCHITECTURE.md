@@ -652,7 +652,7 @@ abstract interface class SecureCredentialStore {
 | Linux | `libsecret` |
 | Web | Encrypted IndexedDB (browser Web Crypto API) |
 
-**Web caveat:** Web credential storage is not backed by a hardware security element. It is encrypted in browser storage, which offers lower tamper-resistance than native OS keystores. This is documented in the About screen.
+**Web caveat:** Web credential storage is not backed by a hardware security element. It is encrypted in browser storage, which offers lower tamper-resistance than native OS keystores. The web version says so in the About screen.
 
 `FlutterSecureCredentialStore` is the production implementation. `FakeSecureCredentialStore` (in-memory `Map`) is used in unit tests to avoid platform channels.
 
@@ -680,6 +680,5 @@ The APRS-IS passcode migrated from plaintext SharedPreferences to `SecureCredent
 | `shared_preferences` | Flat settings, onboarding state, group subscriptions, beaconing config (structured/volumetric data moved to drift in v0.19) |
 | `dynamic_color` | Android 12+ wallpaper-derived ColorScheme |
 | `material_ui` / `cupertino_ui` | Material and Cupertino widget libraries, imported in place of `package:flutter/material.dart` / `cupertino.dart` (ADR-072) |
-| `flutter_m3shapes` | M3 Expressive shape widgets (M3Container) |
 
 No third-party APRS or AX.25 libraries — parsing is implemented in-house in the Packet Core.

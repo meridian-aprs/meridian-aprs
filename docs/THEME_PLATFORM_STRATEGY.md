@@ -44,7 +44,6 @@ Meridian uses a **three-tier platform theme architecture**. Each platform tier h
 | Package | Purpose |
 |---|---|
 | `dynamic_color` | Reads Android 12+ wallpaper-derived ColorScheme |
-| `flutter_m3shapes` | M3 Expressive shape library |
 
 ### Seed Color Setting (Fallback + User Preference)
 

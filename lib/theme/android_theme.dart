@@ -9,9 +9,6 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// M3 Expressive rounded shapes (the round shape ramp) are applied to card,
 /// bottom sheet, dialog, and FAB component themes.
-///
-/// The `flutter_m3shapes` package expressive shape widgets (e.g. [M3Container])
-/// are available for custom UI components — see docs/THEME_PLATFORM_STRATEGY.md.
 ({ThemeData light, ThemeData dark}) buildAndroidTheme({
   ColorScheme? dynamicLight,
   ColorScheme? dynamicDark,

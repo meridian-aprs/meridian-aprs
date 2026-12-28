@@ -4,4 +4,4 @@
 /// drives [AprsIdentity.tocall] automatically.
 library;
 
-const kAppVersion = '0.21.0';
+const kAppVersion = '0.23.0';
