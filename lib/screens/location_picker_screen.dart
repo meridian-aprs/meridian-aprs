@@ -22,6 +22,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../config/app_version.dart';
 import '../map/base_map.dart';
 
 /// A single result returned by the Nominatim geocoder.
@@ -94,7 +95,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       final response = await http.get(
         uri,
         headers: {
-          'User-Agent': 'MeridianAPRS/0.5 (https://meridianaprs.app)',
+          'User-Agent': 'MeridianAPRS/$kAppVersion (+https://meridianaprs.com)',
           'Accept-Language': 'en',
         },
       );
