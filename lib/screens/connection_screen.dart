@@ -685,6 +685,10 @@ class _LoginRejectedNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A restored backup comes without the passcode.
+    final missing = context.select<StationSettingsService, bool>(
+      (s) => s.passcode.isEmpty,
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -692,9 +696,13 @@ class _LoginRejectedNotice extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            'The server did not accept your passcode, so it is ignoring '
-            'everything you send. Check your callsign and passcode in '
-            'Settings → My Station, then disconnect and reconnect.',
+            missing
+                ? 'No passcode is saved, so the server is ignoring everything '
+                      'you send. Enter your passcode in Settings → My Station, '
+                      'then disconnect and reconnect.'
+                : 'The server did not accept your passcode, so it is ignoring '
+                      'everything you send. Check your callsign and passcode in '
+                      'Settings → My Station, then disconnect and reconnect.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),

@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../../services/message_service.dart';
 import '../../../services/station_service.dart';
 import '../advanced_mode_controller.dart';
+import '../backup_section.dart';
 import '../widgets/section_header.dart';
 
 class HistorySettingsContent extends StatelessWidget {
@@ -86,6 +87,7 @@ class HistorySettingsContent extends StatelessWidget {
 
     return ListView(
       children: [
+        if (!kIsWeb) const BackupSection(),
         const SectionHeader('Retention'),
         ListTile(
           title: const Text('Packet log'),

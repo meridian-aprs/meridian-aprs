@@ -201,6 +201,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.15.1"
+  cross_file:
+    dependency: transitive
+    description:
+      name: cross_file
+      sha256: f141ea4f277af142a0356955707f6556f37b03947d39d55585981a06ca437bd6
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.5+5"
   crypto:
     dependency: transitive
     description:
@@ -321,6 +329,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.0.1"
+  file_picker:
+    dependency: "direct main"
+    description:
+      name: file_picker
+      sha256: "29cc1fdb20613876cc7afc529738c1c0f11a9ca159b010edad0c566ac330847e"
+      url: "https://pub.dev"
+    source: hosted
+    version: "11.0.3"
   fixnum:
     dependency: transitive
     description:
@@ -443,6 +459,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.8"
+  flutter_plugin_android_lifecycle:
+    dependency: transitive
+    description:
+      name: flutter_plugin_android_lifecycle
+      sha256: "3854fe5e3bff0b113c658f260b90c95dea17c92db0f2addeac2e343dd9969785"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.0.35"
   flutter_secure_storage:
     dependency: "direct main"
     description:
@@ -798,12 +822,13 @@ packages:
     source: hosted
     version: "0.5.0"
   maplibre_native:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: maplibre_native
-      sha256: "34461621d96cbd5980d204b4d757f47eddc8a710f2e10ac84cdba2a5f3a1609d"
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/maplibre_native"
+      ref: "02846d2ee2aad1e6c1620b9e458ca1cc05728546"
+      resolved-ref: "02846d2ee2aad1e6c1620b9e458ca1cc05728546"
+      url: "https://github.com/maplibre/flutter-maplibre.git"
+    source: git
     version: "0.5.0"
   maplibre_native_ffi:
     dependency: transitive

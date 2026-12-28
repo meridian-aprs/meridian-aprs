@@ -233,9 +233,12 @@ Three-tier platform-adaptive theme system.
 - **No telemetry** — no analytics SDK, no crash reporter, no remote logging
 - **Web credentials** — encrypted IndexedDB but not hardware-backed; explicit warning UX deferred (`FUTURE_FEATURES.md`)
 
+- **System backup** — Android (cloud and phone to phone) and iCloud include messages, stations, packets and settings, but not map data. The Android backup leaves out the passcode. Beaconing and scheduled bulletins are off after a restore (ADR-079). Checked on a Pixel 10 Pro through Google's backup; phone-to-phone transfer and iPhone are not yet validated
+- **Backup file** — Settings → History & Storage saves settings, messages, bulletins and the list of saved map areas to a file, and restores it on any platform except web. Not encrypted; leaves out the passcode, stations and packets (ADR-080). Not yet validated on a device
+
 ### Explicit non-support
 - Biometric unlock — deferred (`FUTURE_FEATURES.md`)
-- Credential export / import — deferred
+- Passcode in backup files — deferred (`FUTURE_FEATURES.md`)
 - Per-launch passphrase — deferred
 
 ---
@@ -255,7 +258,7 @@ Master/detail Scaffold at ≥ 840 dp; push-nav at < 840 dp (ADR-053). Ten catego
 | History | Track-history retention controls |
 | Appearance | Theme mode, seed color, light/dark assets |
 | Advanced | Gated by `AdvancedModeController` (`advanced_user_mode_enabled`); exposes power-user toggles |
-| About | Build version, license, attributions |
+| About | Build version, license, attributions, and the licenses of everything bundled, including the map engine and native libraries |
 
 - **Advanced User Mode** — when enabled, surfaces power-user settings; "On" pill indicator on category list
 - **Onboarding** — 7-step flow on first launch (Welcome → License → Callsign → Location → Identity → Connection → Beaconing); existing-user migration guard skips returning users
@@ -323,7 +326,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 ## 15. Reference Inventory
 
 - **Architecture overview:** `docs/ARCHITECTURE.md`
-- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-078)
+- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-080)
 - **Roadmap:** `docs/ROADMAP.md`
 - **Future features:** `docs/FUTURE_FEATURES.md`
 - **Theming strategy:** `docs/THEME_PLATFORM_STRATEGY.md`

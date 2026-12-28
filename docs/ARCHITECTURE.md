@@ -671,7 +671,7 @@ The APRS-IS passcode migrated from plaintext SharedPreferences to `SecureCredent
 | `geolocator` | GPS/location access for beaconing (added v0.5) |
 | `flutter_foreground_task` | Android foreground service keepalive (added v0.7) |
 | `permission_handler` | Android permission requests (background location, notifications); iOS background location check (added v0.7, upgraded ^12.0.1 in v0.9) |
-| `live_activities` | iOS Live Activity bridge — Dart → ActivityKit → Lock Screen / Dynamic Island (added v0.9) |
+| `live_activities` | iOS Live Activity bridge — Dart → ActivityKit → Lock Screen / Dynamic Island (added v0.9). Its Android half needs Firebase, which `android/app/build.gradle.kts` leaves out |
 | `flutter_local_notifications` | System notification dispatch on Android, iOS, and macOS; inline reply via RemoteInput/UNTextInputAction (added v0.11) |
 | `local_notifier` | Desktop system tray toast notifications on macOS, Windows, and Linux (added v0.11) |
 | `provider` | ChangeNotifier wiring throughout service layer |
@@ -680,5 +680,9 @@ The APRS-IS passcode migrated from plaintext SharedPreferences to `SecureCredent
 | `shared_preferences` | Flat settings, onboarding state, group subscriptions, beaconing config (structured/volumetric data moved to drift in v0.19) |
 | `dynamic_color` | Android 12+ wallpaper-derived ColorScheme |
 | `material_ui` / `cupertino_ui` | Material and Cupertino widget libraries, imported in place of `package:flutter/material.dart` / `cupertino.dart` (ADR-072) |
+
+**Licenses:** Flutter collects those of Dart packages. `lib/config/bundled_licenses.dart` adds the rest from
+`assets/licenses/`, and `maplibre_native` adds those of the map engine. After adding a plugin with native libraries, check
+whether `android.txt` still covers them.
 
 No third-party APRS or AX.25 libraries — parsing is implemented in-house in the Packet Core.
