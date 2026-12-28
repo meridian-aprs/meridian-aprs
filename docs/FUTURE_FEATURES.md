@@ -12,8 +12,8 @@ Allow power users to type a raw APRS-IS filter string (e.g. `p/KM4/WX4 r/39.0/-7
 ### Biometric Unlock
 Gate app launch or credential access behind fingerprint / face ID on platforms that support it. Useful when sharing a device. Blocked on evaluating `local_auth` plugin compatibility with `flutter_secure_storage`'s existing Keychain configuration.
 
-### Credential Export / Import
-Allow operators to export their credential set (callsign, passcode, settings) as an encrypted backup and import on a new device. Higher-effort feature; not needed before v1.0. See ADR-047 for the SecureCredentialStore abstraction that would underpin this.
+### Passcode in Backups
+Offer to include the APRS-IS passcode in the backup file, encrypted with a passphrase. Backup and restore itself is planned for v0.24 (#198), without the passcode. See ADR-047 for the SecureCredentialStore abstraction that would underpin this.
 
 ### Web Platform Credential Hardening
 Web credential storage currently uses browser-encrypted IndexedDB via `flutter_secure_storage` — not backed by a hardware element. A future improvement is to expose an explicit "web credentials are not hardware-protected" warning dialog on first launch on web, and optionally require a user passphrase to encrypt the store. Deferred until web is a first-class target.
