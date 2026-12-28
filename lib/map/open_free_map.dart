@@ -86,6 +86,13 @@ class OpenFreeMap {
     );
   }
 
+  /// Has downloads from now on use the latest data. Returns false if the server
+  /// can't be reached.
+  Future<bool> checkForNewData() async {
+    await (_version = _loadVersion());
+    return _version != null; // Cleared when loading fails.
+  }
+
   /// The current data version, or the last one seen when it can't be loaded.
   Future<String?> _loadVersion() async {
     final last = _prefs.getString(_versionKey);

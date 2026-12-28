@@ -276,7 +276,7 @@ if (!kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
 
 `DynamicColorBuilder` wraps `MaterialApp` at the app root in `MeridianApp.build()`. It returns null schemes on platforms that don't support dynamic color — `buildAndroidTheme` handles this via the seed fallback.
 
-`BaseMap` (`lib/map/base_map.dart`) draws the OpenFreeMap vector map in a light or dark style to match the theme. `OpenFreeMap` (`lib/map/open_free_map.dart`) hides the data version in tile URLs from MapLibre, so that downloaded areas survive new data (ADR-078).
+`BaseMap` (`lib/map/base_map.dart`) draws the OpenFreeMap vector map in a light or dark style to match the theme. `OpenFreeMap` (`lib/map/open_free_map.dart`) hides the data version in tile URLs from MapLibre, so that downloaded areas survive new data (ADR-078). `OfflineAreas` (`lib/map/offline_areas.dart`) saves, updates and deletes areas through MapLibre's offline manager; each area is one MapLibre region per style, linked by their metadata.
 
 ### Brand Assets
 

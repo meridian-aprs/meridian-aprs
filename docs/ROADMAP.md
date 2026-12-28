@@ -28,7 +28,7 @@ Each milestone represents a shippable increment with a focused scope. Features d
 | v0.20 — BLE Plugin Replacement | Replaced `flutter_blue_plus` with `universal_ble` (BSD-3-Clause) behind the `BleDeviceAdapter` seam (#114, ADR-068) | ✅ Complete |
 | v0.21 — Classic Bluetooth SPP | Classic Bluetooth SPP transport for KISS TNCs (ADR-069). Android shipped & hardware-validated on a TH-D75; desktop (Linux/Windows/macOS) carried forward to a follow-on phase; iOS excluded by platform restriction | ✅ Android shipped |
 | v0.22 — Polish & A11y | Pre-launch polish — accessibility audit, iOS adaptive widget consistency, screen refactors, remaining widget tests; messaging / APRS-IS / TNC reliability fixes | ✅ Complete |
-| v0.23 — Offline Maps | Offline tile caching for portable / field / SAR use without cell service, layered onto the existing `MeridianTileProvider` abstraction | — |
+| v0.23 — Offline Maps | Saved map areas for portable / field / SAR use without cell service, on OpenFreeMap vector maps (ADR-078) | 🔄 In progress |
 | v1.0 — Launch | Final release pipeline — Android signing, iOS App Group, release-build CI, physical-device validation, tocall bump, store submission | — |
 
 > **v0.15 and v0.16 numbers are skipped.** They were used historically as the "Battery & Performance" and "Bug Triage" milestones; the 2026-04-25 reorganization split that scope across v0.18/v0.19/v0.20 and the numbers are not reused.
@@ -268,7 +268,7 @@ In order:
 
 - Keep downloaded areas working after OpenFreeMap publishes new data (#189) — may change how areas are stored, so it comes first
 - Switch the main map and location pickers to OpenFreeMap; remove Stadia and its API key (#188)
-- Download, view, and delete offline areas (#190)
+- ✅ Download, view, and delete offline areas (#190)
 - Outline saved areas on the map, offline-only setting, browsing-cache limit (#191)
 
 ---
