@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,4 +42,46 @@ void main() {
       contains('SIL OPEN FONT LICENSE'),
     );
   });
+
+  // Fails after an update of the maplibre package, until
+  // tool/update_map_licenses.dart is run.
+  test('the map engine licenses are for the version in use', () {
+    final version = RegExp(
+      r'^  maplibre_native_ffi:\n(?: {4}.*\n)*? {4}version: "(.*)"',
+      multiLine: true,
+    ).firstMatch(File('pubspec.lock').readAsStringSync())!.group(1);
+    expect(
+      File('assets/licenses/map_engine.txt').readAsLinesSync().first,
+      'maplibre_native_ffi $version',
+    );
+  });
+
+  for (final (platform, packages) in [
+    (
+      TargetPlatform.android,
+      {'Inter typeface', 'Map engine (MapLibre Native)', 'Android libraries'},
+    ),
+    (TargetPlatform.iOS, {'Inter typeface', 'Map engine (MapLibre Native)'}),
+    (
+      TargetPlatform.windows,
+      {'Inter typeface', 'Map engine (MapLibre Native)', 'libserialport'},
+    ),
+  ]) {
+    testWidgets('lists what is bundled on ${platform.name}', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      LicenseRegistry.reset();
+      registerBundledLicenses();
+      final entries = await tester.runAsync(LicenseRegistry.licenses.toList);
+      debugDefaultTargetPlatformOverride = null;
+      expect({for (final e in entries!) ...e.packages}, packages);
+      for (final entry in entries) {
+        expect(entry.paragraphs, isNotEmpty);
+      }
+      if (platform == TargetPlatform.windows) return;
+      expect(
+        entries.where((e) => e.packages.first.startsWith('Map engine')).length,
+        greaterThan(100),
+      );
+    });
+  }
 }

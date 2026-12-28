@@ -255,7 +255,7 @@ Master/detail Scaffold at ≥ 840 dp; push-nav at < 840 dp (ADR-053). Ten catego
 | History | Track-history retention controls |
 | Appearance | Theme mode, seed color, light/dark assets |
 | Advanced | Gated by `AdvancedModeController` (`advanced_user_mode_enabled`); exposes power-user toggles |
-| About | Build version, license, attributions |
+| About | Build version, license, attributions, and the licenses of everything bundled, including the map engine and native libraries |
 
 - **Advanced User Mode** — when enabled, surfaces power-user settings; "On" pill indicator on category list
 - **Onboarding** — 7-step flow on first launch (Welcome → License → Callsign → Location → Identity → Connection → Beaconing); existing-user migration guard skips returning users

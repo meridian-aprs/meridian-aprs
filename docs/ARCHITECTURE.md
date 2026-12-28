@@ -681,4 +681,8 @@ The APRS-IS passcode migrated from plaintext SharedPreferences to `SecureCredent
 | `dynamic_color` | Android 12+ wallpaper-derived ColorScheme |
 | `material_ui` / `cupertino_ui` | Material and Cupertino widget libraries, imported in place of `package:flutter/material.dart` / `cupertino.dart` (ADR-072) |
 
+**Licenses:** Flutter collects those of Dart packages. `lib/config/bundled_licenses.dart` adds the rest from
+`assets/licenses/`. After updating `maplibre`, run `dart run tool/update_map_licenses.dart`; a test fails until then. After
+adding a plugin with native libraries, check whether `android.txt` still covers them.
+
 No third-party APRS or AX.25 libraries — parsing is implemented in-house in the Packet Core.
