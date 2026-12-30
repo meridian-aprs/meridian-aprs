@@ -59,6 +59,12 @@ class AboutSettingsContent extends StatelessWidget {
           url: 'https://meridianaprs.com',
         ),
         const _LinkTile(
+          icon: Symbols.policy,
+          title: 'Privacy policy',
+          subtitle: 'meridianaprs.com/privacy',
+          url: 'https://meridianaprs.com/privacy',
+        ),
+        const _LinkTile(
           icon: Symbols.code,
           title: 'Source code',
           subtitle: 'github.com/meridian-aprs/meridian-aprs',
