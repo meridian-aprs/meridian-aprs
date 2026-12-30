@@ -157,7 +157,7 @@ Meridian APRS is licensed under the [GNU General Public License v3.0](LICENSE).
 
 ## Links
 
-- [meridianaprs.com](https://meridianaprs.com)
+- [www.meridianaprs.com](https://www.meridianaprs.com)
 - [meridianaprs.app](https://meridianaprs.app)
 - [Issue Tracker](https://github.com/meridian-aprs/meridian-aprs/issues)
 - [Discussions](https://github.com/meridian-aprs/meridian-aprs/discussions)
