@@ -19,6 +19,7 @@ void main() {
     );
     expect(find.text('Version $kAppVersion'), findsOneWidget);
     expect(find.text('github.com/meridian-aprs/meridian-aprs'), findsOneWidget);
+    expect(find.text('meridianaprs.com/privacy'), findsOneWidget);
     for (final credit in [
       'OpenStreetMap',
       'OpenMapTiles',
