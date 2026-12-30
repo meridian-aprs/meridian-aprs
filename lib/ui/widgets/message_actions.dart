@@ -53,18 +53,20 @@ class MessageStatusIcon extends StatelessWidget {
 }
 
 /// Opens a menu on long press (mobile) or right click (desktop) with whichever
-/// of [onCancel] and [onResend] is given. With neither, just shows [child].
+/// actions are given. With none, just shows [child].
 class MessageActions extends StatelessWidget {
   const MessageActions({
     super.key,
     required this.child,
     this.onCancel,
     this.onResend,
+    this.onBlockSender,
   });
 
   final Widget child;
   final VoidCallback? onCancel;
   final VoidCallback? onResend;
+  final VoidCallback? onBlockSender;
 
   void _showMenu(BuildContext context, Offset globalPosition) {
     // Platform-standard long-press haptic feedback; a no-op on desktop.
@@ -97,6 +99,15 @@ class MessageActions extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
             ),
           ),
+        if (onBlockSender != null)
+          PopupMenuItem(
+            value: onBlockSender,
+            child: const ListTile(
+              leading: Icon(Symbols.block),
+              title: Text('Block sender'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
       ],
     ).then((action) {
       if (context.mounted) action?.call();
@@ -105,7 +116,9 @@ class MessageActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (onCancel == null && onResend == null) return child;
+    if (onCancel == null && onResend == null && onBlockSender == null) {
+      return child;
+    }
     return Semantics(
       onLongPressHint: 'show actions',
       child: GestureDetector(

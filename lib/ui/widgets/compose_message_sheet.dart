@@ -96,6 +96,10 @@ class _ComposeMessageSheetState extends State<ComposeMessageSheet> {
                   CallsignField(
                     controller: _callsignCtrl,
                     label: 'To (callsign)',
+                    validator: (v) =>
+                        context.read<MessageService>().isBlocked(v!)
+                        ? 'You blocked this station'
+                        : null,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(

@@ -42,6 +42,7 @@ import '../database/meridian_database.dart'
 import '../models/bulletin.dart';
 import '../models/outgoing_bulletin.dart';
 import 'bulletin_subscription_service.dart';
+import 'messaging_settings_service.dart';
 
 /// Outcome of [BulletinService.ingest], exposed for test assertions.
 enum BulletinIngestOutcome {
@@ -51,8 +52,8 @@ enum BulletinIngestOutcome {
   /// Existing row updated in place (retransmission).
   updated,
 
-  /// Dropped before upsert — named group not subscribed, or other future
-  /// scope filter.
+  /// Dropped before upsert — named group not subscribed, too far away, or from
+  /// a blocked or muted sender.
   dropped,
 }
 
@@ -60,15 +61,20 @@ class BulletinService extends ChangeNotifier {
   BulletinService({
     required BulletinSubscriptionService subscriptions,
     required BulletinDao bulletinDao,
+    MessagingSettingsService? messagingSettings,
     SharedPreferences? prefs,
     Clock clock = DateTime.now,
   }) : _subscriptions = subscriptions,
        _bulletinDao = bulletinDao,
+       _messagingSettings = messagingSettings,
        _prefsOverride = prefs,
-       _clock = clock;
+       _clock = clock {
+    messagingSettings?.addListener(notifyListeners);
+  }
 
   final BulletinSubscriptionService _subscriptions;
   final BulletinDao _bulletinDao;
+  final MessagingSettingsService? _messagingSettings;
   final SharedPreferences? _prefsOverride;
   final Clock _clock;
 
@@ -124,14 +130,20 @@ class BulletinService extends ChangeNotifier {
   int get radiusKm => _radiusKm;
   int get retentionHours => _retentionHours;
 
-  /// All stored bulletins, newest `lastHeardAt` first.
-  List<Bulletin> get bulletins {
-    final list = _bulletins.values.toList()
-      ..sort((a, b) => b.lastHeardAt.compareTo(a.lastHeardAt));
-    return list;
-  }
+  bool _isHidden(String source) =>
+      _messagingSettings?.hidesBulletinsFrom(source) ?? false;
 
-  int get unreadCount => _bulletins.values.where((b) => !b.isRead).length;
+  /// Stored bulletins, newest `lastHeardAt` first, without those from blocked
+  /// or muted senders.
+  List<Bulletin> get bulletins =>
+      allBulletins.where((b) => !_isHidden(b.sourceCallsign)).toList();
+
+  /// Like [bulletins], with those from blocked or muted senders.
+  List<Bulletin> get allBulletins =>
+      _bulletins.values.toList()
+        ..sort((a, b) => b.lastHeardAt.compareTo(a.lastHeardAt));
+
+  int get unreadCount => bulletins.where((b) => !b.isRead).length;
 
   /// All outgoing bulletins in insertion order (oldest first).
   List<OutgoingBulletin> get outgoingBulletins {
@@ -176,6 +188,8 @@ class BulletinService extends ChangeNotifier {
     double? receivedLat,
     double? receivedLon,
   }) {
+    if (_isHidden(sourceCallsign)) return BulletinIngestOutcome.dropped;
+
     // Named-group subscription filter.
     if (info.category == BulletinCategory.groupNamed) {
       final group = info.groupName;
@@ -312,6 +326,12 @@ class BulletinService extends ChangeNotifier {
     final prefs = await _prefs();
     await prefs.setInt(_keyRetentionHours, v);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _messagingSettings?.removeListener(notifyListeners);
+    super.dispose();
   }
 
   // ---------------------------------------------------------------------------

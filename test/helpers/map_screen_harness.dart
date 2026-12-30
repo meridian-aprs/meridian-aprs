@@ -14,6 +14,7 @@ import 'package:meridian_aprs/services/bulletin_service.dart';
 import 'package:meridian_aprs/services/bulletin_subscription_service.dart';
 import 'package:meridian_aprs/services/group_subscription_service.dart';
 import 'package:meridian_aprs/services/message_service.dart';
+import 'package:meridian_aprs/services/messaging_settings_service.dart';
 import 'package:meridian_aprs/services/station_service.dart';
 import 'package:meridian_aprs/services/station_settings_service.dart';
 import 'package:meridian_aprs/services/tx_service.dart';
@@ -107,6 +108,9 @@ Future<({StationService service, ConnectionRegistry registry})> pumpMapScreen(
         ),
         ChangeNotifierProvider<BeaconingService>.value(value: beaconingService),
         ChangeNotifierProvider<MessageService>.value(value: messageService),
+        ChangeNotifierProvider(
+          create: (_) => MessagingSettingsService(prefs: prefs),
+        ),
         ChangeNotifierProvider<BackgroundServiceManager>.value(
           value: bgServiceManager,
         ),

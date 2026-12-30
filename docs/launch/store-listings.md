@@ -114,8 +114,8 @@ Needed for phones and tablets in both stores. Check the current sizes when makin
 ## Questions to expect
 
 - **Messages from strangers.** Both age rating forms ask about contact between users. Apple also expects apps with content
-  from users to offer a way to block people and report content (guideline 1.2). Meridian can mute the senders of bulletins, but can't
-  block a station's messages.
+  from users to offer a way to block people and report content (guideline 1.2). Meridian can block a station. There is
+  nobody to report one to, because APRS has no central operator, so point to the support address.
 - **`voip` background mode.** Apple may reject this, because the app makes no calls (ADR-030).
 - **"APRS" in the name.** It is a trademark. Check who holds it now and what they allow.
 - **Closed test.** A new personal Play account usually needs one, with about 12 testers for 14 days (#203).

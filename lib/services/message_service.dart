@@ -30,6 +30,7 @@ import '../models/message_category.dart';
 import '../models/message_status.dart';
 import 'bulletin_service.dart';
 import 'group_subscription_service.dart';
+import 'messaging_settings_service.dart';
 import 'station_service.dart';
 import 'station_settings_service.dart';
 import 'tx_service.dart';
@@ -137,13 +138,17 @@ class MessageService extends ChangeNotifier {
     required GroupSubscriptionService groupSubscriptions,
     required BulletinService bulletins,
     required MessageDao messageDao,
+    MessagingSettingsService? messagingSettings,
     Clock clock = DateTime.now,
   }) : _stations = stations,
+       _messagingSettings = messagingSettings,
        _groupSubscriptions = groupSubscriptions,
        _bulletins = bulletins,
        _messageDao = messageDao,
        _clock = clock {
     _incomingSub = stations.packetStream.listen(_onPacket);
+    _blocked = messagingSettings?.blockedStations ?? const {};
+    messagingSettings?.addListener(_onMessagingSettingsChange);
   }
 
   final Clock _clock;
@@ -154,6 +159,10 @@ class MessageService extends ChangeNotifier {
   final GroupSubscriptionService _groupSubscriptions;
   final BulletinService _bulletins;
   final MessageDao _messageDao;
+  final MessagingSettingsService? _messagingSettings;
+
+  /// As of the last change, to tell which stations were just blocked.
+  late Set<String> _blocked;
 
   static const _keyCounter = 'message_id_counter';
   static const _keyMessageDays = 'history_message_days';
@@ -223,12 +232,13 @@ class MessageService extends ChangeNotifier {
 
   /// Direct conversations, sorted by most recent activity (newest first).
   ///
-  /// Excludes group threads. When [showOtherSsids] is false, also hides
-  /// threads that contain only cross-SSID messages.
+  /// Excludes group threads and blocked stations. When [showOtherSsids] is
+  /// false, also hides threads that contain only cross-SSID messages.
   List<Conversation> get conversations {
     final myAddr = myFullAddress;
     final list = _conversations.values.where((conv) {
       if (_isGroupKey(conv.peerCallsign)) return false;
+      if (isBlocked(conv.peerCallsign)) return false;
       if (_showOtherSsids) return true;
       return conv.messages.any((m) => m.isOutgoing || !m.isCrossSsid(myAddr));
     }).toList()..sort((a, b) => b.lastActivity.compareTo(a.lastActivity));
@@ -236,7 +246,7 @@ class MessageService extends ChangeNotifier {
   }
 
   /// All *direct* conversations sorted by most recent activity — unfiltered
-  /// by cross-SSID preference. Used by NotificationService to dispatch
+  /// by cross-SSID preference or blocking. Used by NotificationService to dispatch
   /// notifications regardless of the display preference. Group threads are
   /// excluded (group-message notifications route via a separate channel
   /// added in PR 5).
@@ -269,6 +279,15 @@ class MessageService extends ChangeNotifier {
   /// Returns the conversation for a given group [name], or null if empty.
   Conversation? conversationForGroup(String name) =>
       _conversations[_groupConvKey(name.toUpperCase())];
+
+  bool isBlocked(String callsign) =>
+      _messagingSettings?.isBlocked(callsign) ?? false;
+
+  /// The messages in [conv] that are not from a blocked station.
+  List<MessageEntry> visibleMessages(Conversation conv) => [
+    for (final m in conv.messages)
+      if (m.isOutgoing || !isBlocked(m.fromCallsign ?? conv.peerCallsign)) m,
+  ];
 
   /// Max age of persisted messages in days. [forever] (0) means no age limit.
   int get messageHistoryDays => _messageHistoryDays;
@@ -507,8 +526,42 @@ class MessageService extends ChangeNotifier {
     _messageDao.markRead(peer); // ignore: unawaited_futures
   }
 
+  /// Settles what a newly blocked station leaves behind: nothing hidden may
+  /// count as unread, and nothing is sent to it any more.
+  void _onMessagingSettingsChange() {
+    final before = _blocked;
+    _blocked = _messagingSettings!.blockedStations;
+    if (setEquals(before, _blocked)) return;
+    final added = _blocked.difference(before);
+    bool isIn(Set<String> stations, MessageEntry m) =>
+        stations.contains(stripSsid(m.fromCallsign ?? ''));
+
+    for (final conv in _conversations.values) {
+      final peer = conv.peerCallsign;
+      if (added.contains(stripSsid(peer))) {
+        for (final m in conv.messages) {
+          if (_retryTimers.containsKey(m.localId)) {
+            cancelMessage(m.localId, peer);
+          }
+        }
+        markRead(peer);
+      } else if (_isGroupKey(peer) && conv.unreadCount > 0) {
+        final hidden = conv.messages.reversed
+            .where((m) => !m.isOutgoing && !isIn(before, m))
+            .take(conv.unreadCount)
+            .where((m) => isIn(added, m))
+            .length;
+        if (hidden == 0) continue;
+        conv.unreadCount -= hidden;
+        unawaited(_messageDao.upsertConversation(_convToCompanion(conv)));
+      }
+    }
+    notifyListeners();
+  }
+
   @override
   void dispose() {
+    _messagingSettings?.removeListener(_onMessagingSettingsChange);
     _incomingSub?.cancel();
     for (final t in _retryTimers.values) {
       t.cancel();
@@ -612,6 +665,10 @@ class MessageService extends ChangeNotifier {
     final replyAck = packet.replyAck;
     if (isExactMatch && replyAck != null) _handleAck(source, replyAck);
 
+    // Not ACKed, which would tell the sender that it was delivered (ADR-081).
+    // ACKs and REJs from it above still count, to stop our own retries.
+    if (isBlocked(source)) return;
+
     // ACK every copy of an exact-match message — duplicates included. If our
     // previous ACK was lost, the sender's retry is the only chance to deliver
     // one; dropping it silently leaves the sender retrying until it gives up
@@ -656,6 +713,7 @@ class MessageService extends ChangeNotifier {
     // Discard ACK/REJ payloads addressed to a group (nonsense protocol-wise,
     // but we defensively ignore them to avoid corrupting any threading).
     if (packet.isAck || packet.isRej) return;
+    if (isBlocked(source)) return;
 
     // Dedupe on group + source + id (or text) within the time window — a
     // retransmission or digipeated copy shouldn't double-post.

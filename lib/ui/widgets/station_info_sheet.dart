@@ -3,10 +3,13 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/callsign/callsign_utils.dart';
 import '../../core/packet/station.dart';
 import '../../core/packet/symbol_resolver.dart';
 import '../../screens/message_thread_screen.dart';
+import '../../services/messaging_settings_service.dart';
 import '../../services/station_service.dart';
+import '../utils/block_station.dart';
 import '../utils/distance_formatter.dart';
 import '../utils/maidenhead.dart';
 import '../utils/operator_location.dart';
@@ -63,6 +66,9 @@ class StationInfoSheet extends StatelessWidget {
     final hasComment = station.comment.isNotEmpty;
     final grid = maidenheadLocator(station.lat, station.lon);
     final operatorPosition = resolveOperatorLocation(context);
+    final isBlocked = context.watch<MessagingSettingsService>().isBlocked(
+      station.callsign,
+    );
 
     return SafeArea(
       child: Padding(
@@ -259,6 +265,29 @@ class StationInfoSheet extends StatelessWidget {
                     );
                   },
                 ),
+              ),
+            ],
+
+            // Objects are not senders.
+            if (station.type != StationType.object &&
+                canBlock(context, station.callsign)) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: isBlocked
+                    ? TextButton.icon(
+                        icon: const Icon(Symbols.check_circle),
+                        label: Text('Unblock ${stripSsid(station.callsign)}'),
+                        onPressed: () => context
+                            .read<MessagingSettingsService>()
+                            .unblockStation(station.callsign),
+                      )
+                    : TextButton.icon(
+                        icon: const Icon(Symbols.block),
+                        label: Text('Block ${stripSsid(station.callsign)}'),
+                        onPressed: () =>
+                            confirmBlockStation(context, station.callsign),
+                      ),
               ),
             ],
           ],
