@@ -45,6 +45,7 @@ class GroupsTab extends StatelessWidget {
         return _GroupTile(
           sub: sub,
           conversation: conv,
+          last: conv == null ? null : messages.visibleMessages(conv).lastOrNull,
           onTap: () => onOpenGroup(sub.name),
         );
       },
@@ -60,11 +61,15 @@ class _GroupTile extends StatelessWidget {
   const _GroupTile({
     required this.sub,
     required this.conversation,
+    required this.last,
     required this.onTap,
   });
 
   final GroupSubscription sub;
   final Conversation? conversation;
+
+  /// The newest message that is not from a blocked station.
+  final MessageEntry? last;
   final VoidCallback onTap;
 
   String _formatTime(DateTime dt) {
@@ -79,7 +84,7 @@ class _GroupTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hasUnread = (conversation?.unreadCount ?? 0) > 0;
-    final last = conversation?.lastMessage;
+    final last = this.last;
     final icon = sub.replyMode == ReplyMode.sender
         ? Symbols.campaign
         : Symbols.forum;
@@ -170,9 +175,9 @@ class _GroupTile extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            if (conversation != null)
+            if (last != null)
               Text(
-                _formatTime(conversation!.lastActivity),
+                _formatTime(last.timestamp),
                 style: theme.textTheme.labelSmall,
               ),
             if (hasUnread) ...[

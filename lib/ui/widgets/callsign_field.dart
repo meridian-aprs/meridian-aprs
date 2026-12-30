@@ -22,12 +22,16 @@ class CallsignField extends StatelessWidget {
     this.focusNode,
     this.onChanged,
     this.label = 'Callsign',
+    this.validator,
   });
 
   final TextEditingController controller;
   final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
   final String label;
+
+  /// Checks a callsign that is otherwise valid.
+  final FormFieldValidator<String>? validator;
 
   String? _validate(String? value) {
     if (value == null || value.trim().isEmpty) {
@@ -36,7 +40,7 @@ class CallsignField extends StatelessWidget {
     if (!kAmateurCallsignRegex.hasMatch(value.trim())) {
       return 'Invalid callsign format';
     }
-    return null;
+    return validator?.call(value);
   }
 
   @override
