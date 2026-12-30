@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
 import 'package:meridian_aprs/core/packet/station.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
+import 'package:meridian_aprs/services/messaging_settings_service.dart';
 import 'package:meridian_aprs/services/station_service.dart';
 import 'package:meridian_aprs/services/station_settings_service.dart';
 import 'package:meridian_aprs/services/tx_service.dart';
@@ -46,6 +47,9 @@ Future<void> _pumpSheet(WidgetTester tester, {required Station station}) async {
           value: stationSettings,
         ),
         ChangeNotifierProvider<BeaconingService>.value(value: beaconing),
+        ChangeNotifierProvider(
+          create: (_) => MessagingSettingsService(prefs: prefs),
+        ),
       ],
       child: MaterialApp(
         home: Scaffold(body: StationInfoSheet(station: station)),
@@ -103,6 +107,20 @@ void main() {
 
       expect(find.text('Message W1AW'), findsOneWidget);
       expect(find.byTooltip('Messaging support unknown'), findsOneWidget);
+    });
+
+    testWidgets('a station can be blocked and unblocked', (tester) async {
+      await _pumpSheet(
+        tester,
+        station: _stationWith(MessageCapability.supported),
+      );
+      await tester.tap(find.text('Block W1AW'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Block'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unblock W1AW'));
+      await tester.pumpAndSettle();
+      expect(find.text('Block W1AW'), findsOneWidget);
     });
   });
 }

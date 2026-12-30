@@ -5,6 +5,7 @@
 /// hierarchy owned by `TxService` — there is no per-message override.
 library;
 
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -12,8 +13,10 @@ import '../core/packet/aprs_text.dart';
 import '../ui/utils/message_length_formatter.dart';
 import '../core/callsign/callsign_utils.dart';
 import '../services/message_service.dart';
+import '../services/messaging_settings_service.dart';
 import '../services/notification_service.dart';
 import '../services/station_settings_service.dart';
+import '../ui/utils/block_station.dart';
 import '../ui/widgets/chat_bubble.dart';
 import '../ui/widgets/message_actions.dart';
 
@@ -127,7 +130,10 @@ class _MessageThreadScreenState extends State<MessageThreadScreen> {
     );
 
     final conv = messageService.conversationWith(widget.peerCallsign);
-    final allMessages = conv?.messages ?? [];
+    final isBlocked = messageService.isBlocked(widget.peerCallsign);
+    final allMessages = isBlocked
+        ? const <MessageEntry>[]
+        : conv?.messages ?? [];
     final messages = allMessages
         .where((m) => showOther || !m.isCrossSsid(myAddr))
         .toList();
@@ -145,11 +151,22 @@ class _MessageThreadScreenState extends State<MessageThreadScreen> {
             ),
           ],
         ),
+        actions: [
+          if (!isBlocked && canBlock(context, widget.peerCallsign))
+            IconButton(
+              icon: const Icon(Symbols.block),
+              tooltip: 'Block',
+              onPressed: () =>
+                  confirmBlockStation(context, widget.peerCallsign),
+            ),
+        ],
       ),
       body: Column(
         children: [
           Expanded(
-            child: messages.isEmpty
+            child: isBlocked
+                ? _BlockedThread(callsign: widget.peerCallsign)
+                : messages.isEmpty
                 ? const _EmptyThread()
                 : ListView.builder(
                     controller: _scrollCtrl,
@@ -171,7 +188,9 @@ class _MessageThreadScreenState extends State<MessageThreadScreen> {
                     },
                   ),
           ),
-          if (isLicensed)
+          if (isBlocked)
+            const SizedBox.shrink()
+          else if (isLicensed)
             _ComposeBar(controller: _inputCtrl, onSend: _send)
           else
             const _UnlicensedComposeBar(),
@@ -433,6 +452,34 @@ class _DayDivider extends StatelessWidget {
               color: theme.colorScheme.outlineVariant.withAlpha(120),
               height: 1,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BlockedThread extends StatelessWidget {
+  const _BlockedThread({required this.callsign});
+
+  final String callsign;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = stripSsid(callsign);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'You blocked $base.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () =>
+                context.read<MessagingSettingsService>().unblockStation(base),
+            child: const Text('Unblock'),
           ),
         ],
       ),

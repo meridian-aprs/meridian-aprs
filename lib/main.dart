@@ -252,9 +252,13 @@ Future<void> main() async {
     );
   });
 
+  final messagingSettings = MessagingSettingsService(prefs: prefs);
+  await messagingSettings.load();
+
   final bulletinService = BulletinService(
     subscriptions: bulletinSubscriptions,
     bulletinDao: database.bulletinDao,
+    messagingSettings: messagingSettings,
     prefs: prefs,
   );
   await bulletinService.load();
@@ -275,9 +279,6 @@ Future<void> main() async {
   pushOperatorLocation();
   stationSettings.addListener(pushOperatorLocation);
 
-  final messagingSettings = MessagingSettingsService(prefs: prefs);
-  await messagingSettings.load();
-
   final bulletinScheduler = BulletinScheduler(
     bulletins: bulletinService,
     tx: txService,
@@ -293,6 +294,7 @@ Future<void> main() async {
     groupSubscriptions: groupSubscriptions,
     bulletins: bulletinService,
     messageDao: database.messageDao,
+    messagingSettings: messagingSettings,
   );
   await messageService.loadHistory();
 

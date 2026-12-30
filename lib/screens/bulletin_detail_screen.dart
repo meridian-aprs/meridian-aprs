@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../models/bulletin.dart';
 import '../services/bulletin_service.dart';
+import '../ui/utils/block_station.dart';
 import '../ui/utils/platform_route.dart';
 import 'message_thread_screen.dart';
 
@@ -58,6 +59,18 @@ class BulletinDetailScreen extends StatelessWidget {
               );
             },
           ),
+          if (canBlock(context, bulletin.sourceCallsign))
+            IconButton(
+              icon: const Icon(Symbols.block),
+              tooltip: 'Block sender',
+              onPressed: () async {
+                final blocked = await confirmBlockStation(
+                  context,
+                  bulletin.sourceCallsign,
+                );
+                if (blocked && context.mounted) Navigator.of(context).pop();
+              },
+            ),
         ],
       ),
       body: ListView(

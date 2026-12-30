@@ -2438,3 +2438,35 @@ account. Operators should be able to keep their own copy and move between Androi
 - A database migration that does more than add columns or tables must also handle older backup files.
 - A new setting that should stay on one phone has to be added to `_staysOnDevice`.
 - Not offered on the web.
+
+---
+
+## ADR-081: Blocking a station
+
+**Date:** 2026-12-30
+**Status:** Accepted
+**Milestone:** v1.0 — Launch (#217)
+
+### Context
+
+Anyone can send a message to any station on APRS. The app stores expect a way to block people in apps that show what
+others write. Meridian had a list of muted bulletin sources, but nothing used it.
+
+### Decision
+
+- A blocked callsign stands for all its SSIDs, since a sender can change theirs freely. The operator's own callsign
+  can't be blocked.
+- New messages, group messages and bulletins from it are ignored: not stored, not shown, and no notification.
+- They are not acknowledged. The sender's app may retry a few times, but an ACK would say that the message arrived.
+- An ACK or REJ from it still counts, so that Meridian does not keep sending a message that has arrived. Messages to
+  it that are still being retried are cancelled when it is blocked.
+- What it sent before is hidden, not deleted, and comes back when it is unblocked. What it sent while blocked does not.
+- It stays on the map and in the station list, because a position is not a message to the operator.
+- The list is in the settings, so backup files include it.
+- Muting bulletins stays separate, for a station whose messages are still wanted, and now works.
+
+### Consequences
+
+- Blocking is by callsign, which is not verified on APRS. Someone can use another one, or someone else's.
+- The packet log still shows everything received.
+- There is nobody to report a station to, because APRS has no central operator.

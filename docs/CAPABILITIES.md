@@ -122,6 +122,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Outgoing bulletins | Fixed-interval retransmission + initial pulse + max lifetime (ADR-057); main-isolate scheduler + parallel 30 s background-isolate timer, both reading/writing the shared SQLite DB so background transmissions no longer drift out of sync on resume (ADR-067 fixes ADR-057/061) |
 | Bulletin distance filter | Client-side haversine vs operator manual position; RF + named groups never distance-filtered |
 | APRS-IS group filter | `g/BLN0..9` always; `g/BLN*NAME` per enabled subscription; own callsign (any SSID) and enabled message groups from any distance (ADR-058); rebuilt on change |
+| Blocking | A callsign with all its SSIDs, from its conversation, a group message, a bulletin, its station details, or Settings → Messaging. Hides its messages and bulletins, and ignores new ones without acknowledging them. It stays on the map (ADR-081) |
 | Matcher precedence | Bulletin → Direct → Group (ADR-055) — load-bearing for ACK correctness |
 | Messaging tabs | Direct / Groups / Bulletins via platform-adaptive segmented control (ADR-059) |
 | Compose | 67-byte body cap (an accented letter counts as two, an emoji as four or more; ADR-077); CallsignField with regex validation |
@@ -327,7 +328,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 ## 15. Reference Inventory
 
 - **Architecture overview:** `docs/ARCHITECTURE.md`
-- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-080)
+- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-081)
 - **Roadmap:** `docs/ROADMAP.md`
 - **Future features:** `docs/FUTURE_FEATURES.md`
 - **Theming strategy:** `docs/THEME_PLATFORM_STRATEGY.md`

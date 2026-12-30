@@ -168,7 +168,8 @@ class NotificationService extends ChangeNotifier {
     // v0.17: bulletin receive-side dispatch.
     final bs = _bulletinService;
     if (bs != null) {
-      for (final b in bs.bulletins) {
+      // Hidden ones too, so that unblocking a station notifies of nothing.
+      for (final b in bs.allBulletins) {
         _lastBulletinKey[_bulletinKey(b)] = b.lastHeardAt;
       }
       bs.addListener(_onBulletinServiceChange);
@@ -362,14 +363,15 @@ class NotificationService extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   void setActiveThread(String? callsign) {
-    if (callsign != null && _initialized) {
-      final notifId = callsign.hashCode.abs() % 100000 + 1;
-      _plugin
-          .cancel(id: notifId)
-          .catchError((_) {}); // ignore: unawaited_futures
-      _notifAnchor.remove(callsign);
-    }
+    if (callsign != null) _cancelMessage(callsign);
     _activeThreadCallsign = callsign?.toUpperCase();
+  }
+
+  void _cancelMessage(String callsign) {
+    if (!_initialized) return;
+    final notifId = callsign.hashCode.abs() % 100000 + 1;
+    _plugin.cancel(id: notifId).catchError((_) {}); // ignore: unawaited_futures
+    _notifAnchor.remove(callsign);
   }
 
   // ---------------------------------------------------------------------------
@@ -483,6 +485,8 @@ class NotificationService extends ChangeNotifier {
           }
         }
       }
+      // Read, or its sender blocked.
+      if (conv.unreadCount == 0 && prevUnread > 0) _cancelMessage(peer);
       _lastUnread[peer] = conv.unreadCount;
     }
 
@@ -504,7 +508,7 @@ class NotificationService extends ChangeNotifier {
   void _onBulletinServiceChange() {
     final bs = _bulletinService;
     if (bs == null) return;
-    for (final b in bs.bulletins) {
+    for (final b in bs.allBulletins) {
       final key = _bulletinKey(b);
       final prev = _lastBulletinKey[key];
       // Fire on first receipt OR when lastHeardAt advances AND heardCount
