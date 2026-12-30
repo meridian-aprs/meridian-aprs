@@ -52,7 +52,7 @@ Made by Eric Pasch, KM4TJO.
 
 On the App Store, remove the line about classic Bluetooth, because iPhones don't support it.
 
-**Support email:** support@meridianaprs.com · **Website:** https://meridianaprs.com · **Privacy policy:** [address, #202]
+**Support email:** support@meridianaprs.com · **Website:** https://www.meridianaprs.com · **Privacy policy:** [address, #202]
 
 The App Store also needs the address of a support page. It can be a page on the website that shows the email address.
 
@@ -114,8 +114,8 @@ Needed for phones and tablets in both stores. Check the current sizes when makin
 ## Questions to expect
 
 - **Messages from strangers.** Both age rating forms ask about contact between users. Apple also expects apps with content
-  from users to offer a way to block people and report content (guideline 1.2). Meridian can mute the senders of bulletins, but can't
-  block a station's messages.
+  from users to offer a way to block people and report content (guideline 1.2). Meridian can block a station. There is
+  nobody to report one to, because APRS has no central operator, so point to the support address.
 - **`voip` background mode.** Apple may reject this, because the app makes no calls (ADR-030).
 - **"APRS" in the name.** It is a trademark. Check who holds it now and what they allow.
 - **Closed test.** A new personal Play account usually needs one, with about 12 testers for 14 days (#203).

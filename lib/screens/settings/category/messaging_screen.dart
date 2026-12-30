@@ -14,6 +14,7 @@ import '../../../services/message_service.dart';
 import '../../../services/messaging_settings_service.dart';
 import '../../../services/notification_service.dart';
 import '../../../services/station_settings_service.dart';
+import '../../../ui/utils/block_station.dart';
 import '../advanced_mode_controller.dart';
 import '../widgets/section_header.dart';
 
@@ -122,7 +123,31 @@ class MessagingSettingsContent extends StatelessWidget {
         if (advanced.isEnabled)
           _AdvancedBulletinPathTile(settings: messagingSettings),
         if (advanced.isEnabled)
-          _MutedBulletinSourcesTile(settings: messagingSettings),
+          _CallsignListTile(
+            icon: Symbols.notifications_off,
+            title: 'Muted bulletin sources',
+            callsigns: messagingSettings.mutedBulletinSources,
+            none: 'No callsigns muted',
+            addTooltip: 'Mute a callsign',
+            onAdd: () => _showAddMutedSource(context, messagingSettings),
+            removeTooltip: 'Unmute',
+            onRemove: messagingSettings.removeMutedBulletinSource,
+          ),
+
+        // -----------------------------------------------------------------
+        // Blocked stations (ADR-081)
+        // -----------------------------------------------------------------
+        const SectionHeader('Blocking'),
+        _CallsignListTile(
+          icon: Symbols.block,
+          title: 'Blocked stations',
+          callsigns: messagingSettings.blockedStations,
+          none: 'Messages and bulletins from everyone are shown',
+          addTooltip: 'Block a station',
+          onAdd: () => _showBlockStation(context),
+          removeTooltip: 'Unblock',
+          onRemove: messagingSettings.unblockStation,
+        ),
         const SizedBox(height: 16),
       ],
     );
@@ -699,31 +724,47 @@ Future<void> _showPathEditor(
   }
 }
 
-class _MutedBulletinSourcesTile extends StatelessWidget {
-  const _MutedBulletinSourcesTile({required this.settings});
-  final MessagingSettingsService settings;
+class _CallsignListTile extends StatelessWidget {
+  const _CallsignListTile({
+    required this.icon,
+    required this.title,
+    required this.callsigns,
+    required this.none,
+    required this.addTooltip,
+    required this.onAdd,
+    required this.removeTooltip,
+    required this.onRemove,
+  });
+
+  final IconData icon;
+  final String title;
+  final Set<String> callsigns;
+  final String none;
+  final String addTooltip;
+  final VoidCallback onAdd;
+  final String removeTooltip;
+  final ValueChanged<String> onRemove;
 
   @override
   Widget build(BuildContext context) {
-    final muted = settings.mutedBulletinSources.toList()..sort();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ListTile(
-          leading: const Icon(Symbols.notifications_off),
-          title: const Text('Muted bulletin sources'),
-          subtitle: Text(
-            muted.isEmpty
-                ? 'No callsigns muted'
-                : '${muted.length} callsign${muted.length == 1 ? '' : 's'} muted',
-          ),
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(switch (callsigns.length) {
+            0 => none,
+            1 => '1 callsign',
+            final n => '$n callsigns',
+          }),
           trailing: IconButton(
             icon: const Icon(Symbols.add),
-            tooltip: 'Mute a callsign',
-            onPressed: () => _showAddMutedSource(context, settings),
+            tooltip: addTooltip,
+            onPressed: onAdd,
           ),
         ),
-        for (final callsign in muted)
+        for (final callsign in callsigns.toList()..sort())
           Padding(
             padding: const EdgeInsets.only(left: 16),
             child: ListTile(
@@ -731,8 +772,8 @@ class _MutedBulletinSourcesTile extends StatelessWidget {
               title: Text(callsign),
               trailing: IconButton(
                 icon: const Icon(Symbols.close),
-                tooltip: 'Unmute $callsign',
-                onPressed: () => settings.removeMutedBulletinSource(callsign),
+                tooltip: '$removeTooltip $callsign',
+                onPressed: () => onRemove(callsign),
               ),
             ),
           ),
@@ -745,19 +786,52 @@ Future<void> _showAddMutedSource(
   BuildContext context,
   MessagingSettingsService settings,
 ) async {
+  final result = await _askCallsign(
+    context,
+    title: 'Mute bulletin source',
+    label: 'Callsign (with or without SSID)',
+    hint: 'e.g. N0BBB-15',
+    action: 'Mute',
+  );
+  if (result != null) await settings.addMutedBulletinSource(result);
+}
+
+Future<void> _showBlockStation(BuildContext context) async {
+  final result = await _askCallsign(
+    context,
+    title: 'Block a station',
+    label: 'Callsign',
+    hint: 'e.g. N0BBB',
+    action: 'Next',
+  );
+  if (result == null || !context.mounted) return;
+  if (canBlock(context, result)) {
+    await confirmBlockStation(context, result);
+  } else {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("You can't block your own callsign")),
+    );
+  }
+}
+
+/// Returns null if nothing was entered.
+Future<String?> _askCallsign(
+  BuildContext context, {
+  required String title,
+  required String label,
+  required String hint,
+  required String action,
+}) async {
   final controller = TextEditingController();
   final result = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Mute bulletin source'),
+      title: Text(title),
       content: TextField(
         controller: controller,
         autofocus: true,
         textCapitalization: TextCapitalization.characters,
-        decoration: const InputDecoration(
-          labelText: 'Callsign (with or without SSID)',
-          hintText: 'e.g. N0BBB-15',
-        ),
+        decoration: InputDecoration(labelText: label, hintText: hint),
       ),
       actions: [
         TextButton(
@@ -766,11 +840,10 @@ Future<void> _showAddMutedSource(
         ),
         FilledButton(
           onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-          child: const Text('Mute'),
+          child: Text(action),
         ),
       ],
     ),
   );
-  if (result == null || result.isEmpty) return;
-  await settings.addMutedBulletinSource(result);
+  return result == null || result.isEmpty ? null : result;
 }

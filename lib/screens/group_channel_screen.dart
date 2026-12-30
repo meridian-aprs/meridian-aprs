@@ -24,6 +24,7 @@ import '../services/message_service.dart';
 import '../services/messaging_settings_service.dart';
 import '../services/station_settings_service.dart';
 import '../ui/utils/platform_route.dart';
+import '../ui/utils/block_station.dart';
 import '../ui/widgets/chat_bubble.dart';
 import '../ui/widgets/message_actions.dart';
 import 'message_thread_screen.dart';
@@ -64,7 +65,9 @@ class _GroupChannelScreenState extends State<GroupChannelScreen> {
 
     final sub = _resolveSubscription(groups);
     final conversation = messages.conversationForGroup(widget.groupName);
-    final entries = conversation?.messages ?? const <MessageEntry>[];
+    final entries = conversation == null
+        ? const <MessageEntry>[]
+        : messages.visibleMessages(conversation);
     final lastIncoming = entries
         .where((e) => !e.isOutgoing)
         .cast<MessageEntry?>()
@@ -188,6 +191,9 @@ class _GroupBubble extends StatelessWidget {
     final showStatus = entry.isOutgoing && entry.status != MessageStatus.acked;
     return MessageActions(
       onResend: failed ? onResend : null,
+      onBlockSender: topLine != null && canBlock(context, topLine)
+          ? () => confirmBlockStation(context, topLine)
+          : null,
       child: ChatBubble(
         text: entry.text,
         timestamp: entry.timestamp,
