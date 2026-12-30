@@ -4,7 +4,7 @@ A consolidated reference of what Meridian can do today, organized by user-facing
 
 > **Maintenance:** This document is generated and maintained by Claude Code as part of milestone close-out. When a milestone changes user-visible capabilities or platform behavior, update this file alongside `ROADMAP.md` and `DECISIONS.md`. Source of truth is the codebase, not aspiration — partially implemented or untested capabilities are flagged explicitly.
 
-**Last updated:** 2026-12-28 (v0.23 close-out — OpenFreeMap vector maps, offline areas)
+**Last updated:** 2026-12-28 (v0.24 close-out — system backups, backup file)
 
 ---
 
@@ -233,11 +233,12 @@ Three-tier platform-adaptive theme system.
 - **No telemetry** — no analytics SDK, no crash reporter, no remote logging
 - **Web credentials** — encrypted IndexedDB but not hardware-backed; explicit warning UX deferred (`FUTURE_FEATURES.md`)
 
-- **System backup** — Android (cloud and phone to phone) and iCloud include messages, stations, packets and settings, but not map data. The Android backup leaves out the passcode. Beaconing is off after a restore (ADR-079). Checked on a Pixel 10 Pro through Google's backup; phone-to-phone transfer and iPhone are not yet validated
+- **System backup** — Android (cloud and phone to phone) and iCloud include messages, stations, packets and settings, but not map data. The Android backup leaves out the passcode. Beaconing and scheduled bulletins are off after a restore (ADR-079). Checked on a Pixel 10 Pro through Google's backup; phone-to-phone transfer and iPhone are not yet validated
+- **Backup file** — Settings → History & Storage saves settings, messages, bulletins and the list of saved map areas to a file, and restores it on any platform except web. Not encrypted; leaves out the passcode, stations and packets (ADR-080). Checked on a Pixel 10 Pro; other platforms, and moving between Android and iPhone, are not yet validated
 
 ### Explicit non-support
 - Biometric unlock — deferred (`FUTURE_FEATURES.md`)
-- Credential export / import — deferred
+- Passcode in backup files — deferred (`FUTURE_FEATURES.md`)
 - Per-launch passphrase — deferred
 
 ---
@@ -257,7 +258,7 @@ Master/detail Scaffold at ≥ 840 dp; push-nav at < 840 dp (ADR-053). Ten catego
 | History | Track-history retention controls |
 | Appearance | Theme mode, seed color, light/dark assets |
 | Advanced | Gated by `AdvancedModeController` (`advanced_user_mode_enabled`); exposes power-user toggles |
-| About | Build version, license, attributions |
+| About | Build version, license, attributions, and the licenses of everything bundled, including the map engine and native libraries |
 
 - **Advanced User Mode** — when enabled, surfaces power-user settings; "On" pill indicator on category list
 - **Onboarding** — 7-step flow on first launch (Welcome → License → Callsign → Location → Identity → Connection → Beaconing); existing-user migration guard skips returning users
@@ -319,13 +320,14 @@ Y = supported, P = partial / pending validation, — = not supported.
 ## 14. Open Issues with Active User Impact
 
 - **#100 Android overnight background operation** — Android can kill the foreground service after several hours, which stops background receive and beaconing until the app is reopened. Mitigations scheduled for v1.0.
+- **#214 Web version doesn't build** — probably since v0.19. Everything listed for web in this document describes the code, not something that runs today.
 
 ---
 
 ## 15. Reference Inventory
 
 - **Architecture overview:** `docs/ARCHITECTURE.md`
-- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-079)
+- **Decisions:** `docs/DECISIONS.md` (ADR-001 through ADR-080)
 - **Roadmap:** `docs/ROADMAP.md`
 - **Future features:** `docs/FUTURE_FEATURES.md`
 - **Theming strategy:** `docs/THEME_PLATFORM_STRATEGY.md`

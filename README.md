@@ -41,6 +41,7 @@ Primary brand color: `#4D1D8C` — a saturated, warm-leaning purple. Icon assets
 - **APRS messaging** — One-to-one messaging with retry and ACK handling, plus groups (CQ/QST/ALL/custom) and bulletins (BLN0–9 + named)
 - **Notifications** — Background notifications and in-app banners for incoming messages
 - **Durable storage** — Stations, messages, and packet log persist across restarts (SQLite)
+- **Backup & restore** — Save messages and settings to a file and restore them on another device, with no account needed (all platforms except web)
 - **Secure credentials** — APRS-IS passcode stored in the platform keystore
 - **Native UI** — Material 3 on Android, Cupertino on iOS, adaptive desktop layouts
 - **Background beaconing** — Keeps your position transmitting even when the app is backgrounded, on both Android (foreground service) and iOS (background location + Live Activity)
@@ -56,7 +57,7 @@ Primary brand color: `#4D1D8C` — a saturated, warm-leaning purple. Icon assets
 | macOS    | ✅ Supported |
 | Windows  | ✅ Supported |
 | Linux    | ✅ Supported |
-| Web      | ⚠️ Partial — APRS-IS via WebSocket proxy; Web Serial and Web Bluetooth are Chromium-only |
+| Web      | ⚠️ Not working at the moment ([#214](https://github.com/meridian-aprs/meridian-aprs/issues/214)) |
 
 Meridian needs iOS 15 or later, or macOS 14.3 or later. On Windows and Linux, the map needs a graphics driver with Vulkan 1.1. Offline maps are not available on the web.
 
@@ -133,8 +134,8 @@ flutter build linux        # Linux
 | v0.21 — Classic Bluetooth SPP | ✅ Android (desktop deferred) |
 | v0.22 — Polish & accessibility | ✅ Complete |
 | v0.23 — Offline maps | ✅ Complete |
-| v0.24 — Backup & restore | 🔜 Next |
-| v1.0 — Launch (signing, store submission) | 🔜 Planned |
+| v0.24 — Backup & restore | ✅ Complete |
+| v1.0 — Launch (signing, store submission) | 🔜 Next |
 
 This is a highlights view. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full milestone breakdown.
 

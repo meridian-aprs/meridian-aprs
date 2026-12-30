@@ -1,0 +1,2 @@
+# The app splits these at line ends, also when built on Windows.
+assets/licenses/*.txt text eol=lf

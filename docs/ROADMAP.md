@@ -29,7 +29,7 @@ Each milestone represents a shippable increment with a focused scope. Features d
 | v0.21 — Classic Bluetooth SPP | Classic Bluetooth SPP transport for KISS TNCs (ADR-069). Android shipped & hardware-validated on a TH-D75; desktop (Linux/Windows/macOS) carried forward to a follow-on phase; iOS excluded by platform restriction | ✅ Android shipped |
 | v0.22 — Polish & A11y | Pre-launch polish — accessibility audit, iOS adaptive widget consistency, screen refactors, remaining widget tests; messaging / APRS-IS / TNC reliability fixes | ✅ Complete |
 | v0.23 — Offline Maps | Saved map areas for portable / field / SAR use without cell service, on OpenFreeMap vector maps (ADR-078) | ✅ Complete |
-| v0.24 — Backup & Restore | Working system backups on Android and iOS, and a backup file that needs no account or server | — |
+| v0.24 — Backup & Restore | Working system backups on Android and iOS, and a backup file that needs no account or server | ✅ Complete |
 | v1.0 — Launch | Final release pipeline — Android signing, iOS App Group, release-build CI, physical-device validation, tocall bump, store submission | — |
 
 > **v0.15 and v0.16 numbers are skipped.** They were used historically as the "Battery & Performance" and "Bug Triage" milestones; the 2026-04-25 reorganization split that scope across v0.18/v0.19/v0.20 and the numbers are not reused.
@@ -276,27 +276,40 @@ Tried on a Pixel 10 Pro (Android 17), including airplane mode. Checks on iPhone,
 
 ---
 
-### v0.24 — Backup & Restore
+### v0.24 — Backup & Restore ✅ Complete
 
 Keep an operator's messages and settings safe when a phone is lost or replaced.
 
 - ✅ Make the system backups on Android and iOS work — leave out map data, which can push the app over Android's 25 MB limit, and the passcode, which is tied to the old phone (#197)
-- Back up to a file and restore from it, including between Android and iPhone; no account or server (#198)
+- ✅ Back up to a file and restore from it, including between Android and iPhone; no account or server (#198)
+
+Both tried on a Pixel 10 Pro. Checks on iPhone and desktop, and moving a backup between Android and iPhone, move to v1.0 (#92).
+
+Also done along the way, for v1.0:
+
+- ✅ Corrected the About screen, and fixed the open source licenses page, which showed an error since v0.23 (#205)
+- ✅ Firebase left out of the Android app; nothing used it (#205)
+- ✅ Weekly release builds in CI, with a check that the Android one starts (#63)
 
 ---
 
 ### v1.0 — Launch
 
-The release milestone — release pipeline, store readiness, and final field validation. No new features.
+The release milestone — release pipeline, store readiness, and final field validation. No new features, except blocking a station, which the stores expect.
 
 - Android release signing config (replace debug keystore + gitignored `key.properties`) (#46)
 - iOS Live Activity App Group portal setup — `group.com.meridianaprs.meridianAprs` on both Runner and `MeridianLiveActivity` bundle IDs (#47)
 - Overnight background survival on Android — battery-optimization exclusion, restart on boot, honest expectations in onboarding (#100)
-- Release-build CI — ProGuard/R8/archive validation for Android and iOS (#63)
+- ✅ Release-build CI (#63). A signed iOS archive is still to be tried (#47)
 - Physical iPhone 16 Pro validation — Cupertino tier visual audit, iOS background beaconing, Live Activity, BLE TNC pairing (#92)
 - Map checks on iPhone, macOS, Windows, Linux, web, and older Android phones, including what the map shows without a Vulkan 1.1 driver (#188)
 - Real-world Smart Beaconing drive test — validate cadence under mixed-speed driving, tune defaults if needed (#93)
-- Tocall bump — `APMDN0` → next-tier `APMDN?` allocation as v1.0 ships (see Pending Items)
+- Version 1.0 and tocall bump — `APMDN0` → next-tier `APMDN?` allocation (#207; see Pending Items)
+- Screen reader check with TalkBack and VoiceOver (#206)
+- License notices — what is left is a decision on the APRS symbols (#205)
+- Privacy policy (#201) and a basic website to publish it on (#202)
+- Store listings (#203), and privacy and permission declarations (#204)
+- Block a station (#217)
 - Final CI/CD and release pipeline review; App Store + Play Store submission
 
 > **v0.15 and v0.16 numbers are skipped** — see Status table.
