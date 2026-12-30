@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
@@ -114,6 +115,9 @@ class MeridianConnectionTask extends TaskHandler {
 
   Timer? _beaconTimer;
   Timer? _bulletinTimer;
+
+  /// Runs while the main isolate has the chance to answer `task_restarted`.
+  Timer? _restartTimer;
   int? _lastBeaconTs; // ms since epoch; null until first beacon this session
 
   /// Client connection to the shared `meridian.db`, obtained from the main
@@ -172,7 +176,41 @@ class MeridianConnectionTask extends TaskHandler {
     // while the foreground service is alive — bulletins are independently
     // scheduled per row (ADR-057) and don't need a main-isolate handshake.
     _scheduleNextBulletinTick();
+
+    // Android started the service by itself: after a reboot, or after ending
+    // it. Usually the app isn't running then, so nothing would tell this
+    // isolate to beacon.
+    if (starter == TaskStarter.system) {
+      _restartTimer = Timer(_ackTimeout, _resumeWithoutMain);
+      _sendToMain({'type': 'task_restarted'});
+    }
   }
+
+  /// Continues beaconing after a restart if it was on, over APRS-IS only: the
+  /// TNC connections need the main isolate.
+  Future<void> _resumeWithoutMain() async {
+    _restartTimer = null;
+    _mainGone = true;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    // The app may have been opened meanwhile, and is then in charge.
+    if (!_mainGone) return;
+    final mode = prefs.getInt('beacon_mode') ?? BeaconMode.manual.index;
+    if (prefs.getBool(BeaconingService.keyActive) == true &&
+        mode != BeaconMode.manual.index &&
+        StationSettingsService.isLicensedFrom(prefs)) {
+      _wantsBeaconing = true;
+      _activeMode = _readBeaconMode(prefs);
+      _scheduleFirstBeacon(
+        prefs.getInt(BeaconingService.keyLastBeacon) ?? 0,
+        minDelay: _restartSettleTime,
+      );
+    }
+    await _refreshNotification();
+  }
+
+  /// Time for the network to come up after a reboot.
+  static const _restartSettleTime = Duration(seconds: 30);
 
   @override
   void onRepeatEvent(DateTime timestamp) {
@@ -254,6 +292,8 @@ class MeridianConnectionTask extends TaskHandler {
     if (data is! Map) return;
     _heardFromMain = true;
     _mainGone = false;
+    _restartTimer?.cancel();
+    _restartTimer = null;
     final msg = Map<String, dynamic>.from(data);
     final type = msg['type'] as String?;
     switch (type) {
@@ -280,6 +320,7 @@ class MeridianConnectionTask extends TaskHandler {
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    _restartTimer?.cancel();
     _beaconTimer?.cancel();
     _bulletinTimer?.cancel();
     await _positionSub?.cancel();
@@ -309,7 +350,10 @@ class MeridianConnectionTask extends TaskHandler {
 
   /// Schedules the first beacon to fire at the right time relative to when the
   /// main isolate last beaconed, so there is no gap after the screen locks.
-  void _scheduleFirstBeacon(int lastBeaconTsMs) {
+  void _scheduleFirstBeacon(
+    int lastBeaconTsMs, {
+    Duration minDelay = Duration.zero,
+  }) {
     _beaconTimer?.cancel();
     _stopSmartPositionStream();
     _smart = null;
@@ -332,7 +376,10 @@ class MeridianConnectionTask extends TaskHandler {
       final elapsedMs = _clock().millisecondsSinceEpoch - lastBeaconTsMs;
       final elapsedS = elapsedMs ~/ 1000;
       final remainingS = (intervalS - elapsedS).clamp(0, intervalS);
-      _beaconTimer = Timer(Duration(seconds: remainingS), _onBeaconTimer);
+      _beaconTimer = Timer(
+        Duration(seconds: max(remainingS, minDelay.inSeconds)),
+        _onBeaconTimer,
+      );
 
       if (_activeMode == BeaconMode.smart) {
         final params = _loadSmartParamsFromPrefs(prefs);

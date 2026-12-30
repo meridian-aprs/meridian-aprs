@@ -50,25 +50,35 @@ class _DefaultForegroundServiceApi implements ForegroundServiceApi {
     required String notificationTitle,
     required String notificationText,
     required VoidCallback callback,
-  }) => FlutterForegroundTask.startService(
-    serviceId: serviceId,
-    notificationTitle: notificationTitle,
-    notificationText: notificationText,
-    // Without this it uses the launcher icon.
-    notificationIcon: const NotificationIcon(
-      metaDataName: 'com.meridianaprs.NOTIFICATION_ICON',
-    ),
-    callback: callback,
-  );
+  }) async {
+    BackgroundServiceManager._init(await _currentTaskOptions());
+    return FlutterForegroundTask.startService(
+      serviceId: serviceId,
+      notificationTitle: notificationTitle,
+      notificationText: notificationText,
+      // Without this it uses the launcher icon.
+      notificationIcon: const NotificationIcon(
+        metaDataName: 'com.meridianaprs.NOTIFICATION_ICON',
+      ),
+      callback: callback,
+    );
+  }
 
   @override
   Future<ServiceRequestResult> updateService({
     String? notificationTitle,
     String? notificationText,
-  }) => FlutterForegroundTask.updateService(
+  }) async => FlutterForegroundTask.updateService(
+    // The permission may have been granted since the service started.
+    foregroundTaskOptions: await _currentTaskOptions(),
     notificationTitle: notificationTitle,
     notificationText: notificationText,
   );
+
+  static Future<ForegroundTaskOptions> _currentTaskOptions() async =>
+      foregroundTaskOptions(
+        canStartInBackground: await Permission.locationAlways.status.isGranted,
+      );
 
   @override
   Future<ServiceRequestResult> stopService() =>
@@ -77,6 +87,23 @@ class _DefaultForegroundServiceApi implements ForegroundServiceApi {
   @override
   Future<bool> isRunningService() => FlutterForegroundTask.isRunningService;
 }
+
+/// Options for the foreground service.
+///
+/// Android refuses to start a `location` service from the background without
+/// "Allow all the time", and the app then crashes. So the service only comes
+/// back by itself, after a reboot or after Android ended it, when that has been
+/// granted.
+@visibleForTesting
+ForegroundTaskOptions foregroundTaskOptions({
+  required bool canStartInBackground,
+}) => ForegroundTaskOptions(
+  eventAction: ForegroundTaskEventAction.repeat(60000),
+  autoRunOnBoot: canStartInBackground,
+  allowAutoRestart: canStartInBackground,
+  allowWakeLock: true,
+  allowWifiLock: true,
+);
 
 /// State of the Android foreground service keepalive.
 enum BackgroundServiceState {
@@ -240,6 +267,11 @@ class BackgroundServiceManager extends ChangeNotifier
 
   static void initOptions() {
     if (!Platform.isAndroid) return;
+    // Replaced when the service starts.
+    _init(foregroundTaskOptions(canStartInBackground: false));
+  }
+
+  static void _init(ForegroundTaskOptions options) {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'meridian_connection',
@@ -252,12 +284,7 @@ class BackgroundServiceManager extends ChangeNotifier
       iosNotificationOptions: const IOSNotificationOptions(
         showNotification: false,
       ),
-      foregroundTaskOptions: ForegroundTaskOptions(
-        eventAction: ForegroundTaskEventAction.repeat(60000),
-        autoRunOnBoot: false,
-        allowWakeLock: true,
-        allowWifiLock: true,
-      ),
+      foregroundTaskOptions: options,
     );
   }
 
@@ -563,6 +590,12 @@ class BackgroundServiceManager extends ChangeNotifier
       case 'aprs_is_fallback_sent':
         final aprsLine = msg['aprs_line'] as String?;
         if (aprsLine != null) _onFallbackSent?.call(aprsLine);
+      case 'task_restarted':
+        if (_detached) return;
+        _sendToTask({'type': 'main_alive'});
+        // The new instance doesn't know that it was beaconing.
+        _bgBeaconSignalled = false;
+        if (_isInBackground && isRunning) _evaluateBgBeaconSignal();
       case 'aprs_is_liveness_check':
         if (_detached) return;
         _sendToTask({'type': 'main_alive'});

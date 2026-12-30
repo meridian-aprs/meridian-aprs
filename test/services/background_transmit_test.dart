@@ -3,6 +3,8 @@
 library;
 
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter_foreground_task/flutter_foreground_task.dart'
+    show TaskStarter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -131,6 +133,76 @@ void main() {
       null;
 
   bool reported(String type) => toMain.any((m) => m['type'] == type);
+
+  group('service started by Android', () {
+    const wasBeaconing = <String, Object>{
+      'beaconing_active': true,
+      'beacon_mode': 1, // auto
+      'beacon_interval_s': 600,
+    };
+
+    /// Long enough for the main isolate to be taken for gone.
+    Future<void> restart([TaskStarter starter = TaskStarter.system]) async {
+      await task.onStart(DateTime.now(), starter);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      addTearDown(() => task.onDestroy(DateTime.now(), false));
+    }
+
+    test('continues beaconing over APRS-IS without the app', () async {
+      await build(
+        mainAlive: false,
+        prefs: {...wasBeaconing, 'aprs_is_auto_connect': true},
+      );
+      await restart();
+      expect(task.debugWantsBeaconing, isTrue);
+      expect(task.debugBeaconTimer, isNotNull);
+
+      await task.debugSendBeacon();
+      expect(oneShots, hasLength(1));
+      expect(shown.$1, 'Meridian — Beaconing via APRS-IS');
+    });
+
+    for (final (what, prefs) in <(String, Map<String, Object>)>[
+      ('beaconing was off', {...wasBeaconing, 'beaconing_active': false}),
+      ('the mode is manual', {...wasBeaconing, 'beacon_mode': 0}),
+      ('the user is unlicensed', {...wasBeaconing, 'user_is_licensed': false}),
+    ]) {
+      test('does not beacon if $what', () async {
+        await build(mainAlive: false, prefs: prefs);
+        await restart();
+        expect(task.debugWantsBeaconing, isFalse);
+        expect(task.debugBeaconTimer, isNull);
+        expect(shown, (
+          'Meridian — Not connected',
+          'Open Meridian to reconnect.',
+        ));
+      });
+    }
+
+    test('leaves beaconing to the app if it is running', () async {
+      await build(prefs: wasBeaconing);
+      await restart();
+      expect(reported('task_restarted'), isTrue);
+      expect(task.debugWantsBeaconing, isFalse);
+      expect(shown, (null, null));
+    });
+
+    test('hands over when the app is opened', () async {
+      await build(mainAlive: false, prefs: wasBeaconing);
+      await restart();
+      expect(task.debugWantsBeaconing, isTrue);
+      manager.debugReclaimBeaconing();
+      expect(task.debugWantsBeaconing, isFalse);
+      expect(task.debugBeaconTimer, isNull);
+    });
+
+    test('a start by the app waits to be told', () async {
+      await build(mainAlive: false, prefs: wasBeaconing);
+      await restart(TaskStarter.developer);
+      expect(reported('task_restarted'), isFalse);
+      expect(task.debugWantsBeaconing, isFalse);
+    });
+  });
 
   group('beacon, main isolate alive', () {
     test('Classic BT is the only enabled connection', () async {

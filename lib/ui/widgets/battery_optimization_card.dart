@@ -17,8 +17,7 @@ import '../../theme/meridian_colors.dart';
 /// when the app returns to the foreground so the card disappears as soon as
 /// the user grants the exemption from system settings.
 ///
-/// Used on the Connection screen's BLE tab and (eventually) anywhere else
-/// reliable background BLE matters.
+/// Used on the Connection screen's BLE tab and under Settings → Beaconing.
 class BatteryOptimizationCard extends StatefulWidget {
   const BatteryOptimizationCard({super.key, this.checker});
 
@@ -119,10 +118,10 @@ class _BatteryOptimizationCardState extends State<BatteryOptimizationCard>
             ),
             const SizedBox(height: 8),
             Text(
-              'When Android puts Meridian to sleep, the BLE TNC link can drop '
-              'and stay disconnected until you open the app again. Allow '
-              'Meridian to ignore battery optimization to keep beaconing and '
-              'reconnect timers running while the screen is off.',
+              'Android may stop Meridian or drop its connections while the '
+              'screen is off, until you open the app again. Allow Meridian to '
+              'ignore battery optimization to keep it connected and '
+              'beaconing.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 12),

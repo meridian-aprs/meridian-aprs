@@ -501,9 +501,13 @@ The persistent notification shows two lines:
 
 ### Android Manifest Requirements
 
-New permissions (v0.7, updated v0.13): `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` (API 34+), `FOREGROUND_SERVICE_LOCATION` (API 34+), `FOREGROUND_SERVICE_CONNECTED_DEVICE` (API 34+, added v0.13), `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS` (API 33+), `RECEIVE_BOOT_COMPLETED`.
+Permissions: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` (API 34+), `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS` (API 33+), `RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
 
-Service element: `com.pravera.flutter_foreground_task.service.ForegroundService` with `foregroundServiceType="dataSync|location|connectedDevice"` and `stopWithTask="false"`. The `connectedDevice` type was added in v0.13 to satisfy Android 14+ policy for services that maintain a BLE TNC connection (see ADR-052).
+Service element: `com.pravera.flutter_foreground_task.service.ForegroundService` with `foregroundServiceType="location"` and `stopWithTask="false"`. Adding `dataSync` would make Android 15+ stop the service after 6 hours (ADR-082).
+
+### Restarts
+
+With "Allow all the time" location, Android starts the service again after a reboot or after ending it. The background isolate then sends `task_restarted`. If the main isolate answers, it stays in charge. Otherwise the background isolate continues beaconing over APRS-IS, if beaconing was on. Receiving and TNC connections need the main isolate, so they come back when the app is opened, and the notification says so.
 
 ---
 

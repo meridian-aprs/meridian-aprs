@@ -15,8 +15,6 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"
-        android:minSdkVersion="34" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"
         android:minSdkVersion="34" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"
@@ -59,13 +57,12 @@
             </intent-filter>
         </activity>
         <!-- Foreground service for background APRS connection keepalive (v0.7).
-             Type is `dataSync|location` — see ADR-060 for why `connectedDevice`
-             was removed (targetSDK 34+ validates runtime Bluetooth permission
-             at startForeground, crashing APRS-IS-only sessions that haven't
-             granted BT). BLE TNC background sessions ride under `dataSync`. -->
+             Don't add `dataSync`: Android 15+ stops a service with that type
+             after 6 hours, also when combined with others (ADR-082). See
+             ADR-060 for why it isn't `connectedDevice` either. -->
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
-            android:foregroundServiceType="dataSync|location"
+            android:foregroundServiceType="location"
             android:stopWithTask="false"
             android:exported="false" />
         <!-- Handles inline reply and mark-as-read from message notifications. -->

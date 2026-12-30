@@ -1178,7 +1178,7 @@ Bulletins are never ACKed. The `BulletinClassification` path in `MessageService`
 ## ADR-060: Revert `connectedDevice` foreground service type (supersedes ADR-052)
 
 **Date:** 2026-04-24
-**Status:** Accepted
+**Status:** Accepted; the choice of `dataSync` is superseded by ADR-082
 
 ### Context
 
@@ -2470,3 +2470,45 @@ others write. Meridian had a list of muted bulletin sources, but nothing used it
 - Blocking is by callsign, which is not verified on APRS. Someone can use another one, or someone else's.
 - The packet log still shows everything received.
 - There is nobody to report a station to, because APRS has no central operator.
+
+---
+
+## ADR-082: Android foreground service type `location` only
+
+**Date:** 2026-12-30
+**Status:** Accepted
+**Milestone:** v1.0 — Launch (#100)
+
+### Context
+
+The Android service stopped after a night, between 4 and 7 am when started around 11 pm. We took this for battery
+management. But since Android 15, a service of type `dataSync` may only run for 6 hours after the app was last on screen,
+for apps that target Android 15 or higher. Then Android stops it, and refuses to start it again until the user opens the
+app. A service with several types has the limit if any of them does, so `dataSync|location` (ADR-060) had it too. An
+exemption from battery optimization doesn't lift it.
+
+Nothing brought the service back after a reboot. When Android restarted it by itself, beaconing did not resume, since
+only the main isolate can tell the background isolate to beacon.
+
+### Decision
+
+- The service has the type `location` only, which has no time limit. It needs the location permission, which Meridian
+  already asked for before starting the service.
+- Not `connectedDevice`: it doesn't describe an APRS-IS session, and `location` covers TNC sessions as it is. Not
+  `specialUse`, which Google reviews case by case.
+- The service comes back after a reboot, or after Android ended it, only with "Allow all the time" location. Without that,
+  Android refuses to start a `location` service from the background and the app would crash.
+- After such a start the background isolate asks the main isolate first. If there is no answer, it continues beaconing over
+  APRS-IS if beaconing was on when the app last ran.
+- The battery optimization card is also shown under Settings → Beaconing, with a link to tips for each make of phone, and
+  onboarding offers the exemption along with background beaconing.
+
+### Consequences
+
+- Receiving and TNC connections do not come back until the app is opened, because they live on the main isolate. The
+  notification says so.
+- Google Play asks for a declaration, with a video, for a `location` service. Beaconing in the background is the use to
+  show (#204).
+- The service has this type in receive-only sessions too, which a reviewer may question.
+- Some manufacturers stop background apps regardless. No `WorkManager` fallback: not worth its battery use unless nights
+  still end early.
