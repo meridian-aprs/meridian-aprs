@@ -233,9 +233,9 @@ class _MobileScaffoldState extends State<MobileScaffold> {
     // Only the aggregate status + isAnyConnected drive this scaffold's chrome
     // and map — select them as a record so we rebuild on connection-state
     // transitions only, not on every ConnectionRegistry notify (#57).
-    final (status, isAnyConnected, txRejected) = context
+    final (status, isAnyConnected, loginProblem) = context
         .select<ConnectionRegistry, (ConnectionStatus, bool, bool)>(
-          (r) => (r.aggregateStatus, r.isAnyConnected, r.isAnyTxRejected),
+          (r) => (r.aggregateStatus, r.isAnyConnected, r.hasLoginProblem),
         );
     final settingsButton = [
       IconButton(
@@ -248,7 +248,7 @@ class _MobileScaffoldState extends State<MobileScaffold> {
     final statusPill = MeridianStatusPill(
       status: status,
       label: _aggregateLabel(status),
-      warning: txRejected ? 'Login failed' : null,
+      warning: loginProblem ? 'Login failed' : null,
       onTap: _navigateToConnection,
     );
     return Scaffold(

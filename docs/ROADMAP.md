@@ -310,6 +310,7 @@ The release milestone — release pipeline, store readiness, and final field val
 - Privacy policy (#201) and a basic website to publish it on (#202)
 - Store listings (#203), and privacy and permission declarations (#204)
 - ✅ Block a station (#217)
+- ✅ Receive-only login that APRS-IS servers accept (#226)
 - Final CI/CD and release pipeline review; App Store + Play Store submission
 
 > **v0.15 and v0.16 numbers are skipped** — see Status table.

@@ -7,6 +7,7 @@ import 'package:meridian_aprs/core/connection/aprs_is_filter_config.dart';
 import 'package:meridian_aprs/core/connection/connection_credentials.dart';
 import 'package:meridian_aprs/core/connection/lat_lng_box.dart';
 import 'package:meridian_aprs/core/connection/meridian_connection.dart';
+import 'package:meridian_aprs/core/connection/receive_only_login.dart';
 import 'package:meridian_aprs/core/transport/aprs_is_transport.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,6 +22,11 @@ class _FakeAprsIsTransport extends AprsIsTransport {
   final _linesCtrl = StreamController<String>.broadcast();
   final _stateCtrl = StreamController<ConnectionStatus>.broadcast();
   ConnectionStatus _status = ConnectionStatus.disconnected;
+
+  String loginLine = '';
+
+  @override
+  void updateLoginLine(String loginLine) => this.loginLine = loginLine;
 
   bool connectCalled = false;
   int connectCount = 0;
@@ -138,6 +144,103 @@ void main() {
       await pumpEventQueue();
       expect(conn.isLoginVerified, isFalse);
       expect(conn.isTxRejected, isFalse);
+    });
+  });
+
+  group('receive-only login (#226)', () {
+    const unlicensed = ConnectionCredentials(
+      callsign: '',
+      ssid: 0,
+      passcode: '',
+      isLicensed: false,
+    );
+
+    test('uses a made-up name that stays the same', () async {
+      conn.setCredentials(unlicensed);
+      await conn.loadPersistedSettings();
+      await conn.connect();
+      expect(
+        transport.loginLine,
+        matches(
+          RegExp(r'^user MDN[0-9B-Z]{6} pass -1 vers meridian-aprs \d\S*\r\n$'),
+        ),
+      );
+
+      final t2 = _FakeAprsIsTransport();
+      final conn2 = AprsIsConnection(t2, credentials: unlicensed);
+      addTearDown(conn2.dispose);
+      await conn2.loadPersistedSettings();
+      await conn2.connect();
+      expect(t2.loginLine, transport.loginLine);
+    });
+
+    test('made-up names differ and are never a possible callsign', () {
+      final names = {for (var i = 0; i < 200; i++) ReceiveOnlyLogin.create()};
+      expect(names, hasLength(200));
+      final callsign = RegExp(
+        r'^([1-9][A-Z][A-Z]?[0-9]|[A-Z][2-9A-Z]?[0-9])[A-Z]{1,4}$',
+      );
+      expect(names.where(callsign.hasMatch), isEmpty);
+    });
+
+    void run(
+      void Function(FakeAsync, _FakeAprsIsTransport, AprsIsConnection) body,
+    ) => fakeAsync((async) {
+      final t = _FakeAprsIsTransport();
+      final c = AprsIsConnection(
+        t,
+        credentials: unlicensed,
+        clock: () => DateTime(2026).add(async.elapsed),
+      );
+      body(async, t, c);
+      c.dispose();
+      async.flushMicrotasks();
+    });
+
+    test('a refusal is flagged and retried until a server accepts', () {
+      run((async, t, c) {
+        c.connect();
+        async.flushMicrotasks();
+        t.pushLine('# aprsc 3.0.2');
+        async.flushMicrotasks();
+        expect(c.isLoginRefused, isFalse);
+
+        t.pushLine('# Login by user not allowed');
+        async.flushMicrotasks();
+        expect(c.isLoginRefused, isTrue);
+        expect(c.status, ConnectionStatus.reconnecting);
+        async.elapse(const Duration(seconds: 2));
+        expect(t.connectCount, 2);
+        expect(c.isLoginRefused, isTrue);
+
+        t.pushLine('# logresp MDN123456 unverified, server T2TEST');
+        async.flushMicrotasks();
+        expect(c.isLoginRefused, isFalse);
+        expect(c.isTxRejected, isFalse);
+        expect(c.status, ConnectionStatus.connected);
+      });
+    });
+
+    test('repeated refusals are retried ever less often', () {
+      run((async, t, c) {
+        t.connectionState.listen((s) {
+          if (s == ConnectionStatus.connected) {
+            t.pushLine('# Login by user not allowed');
+          }
+        });
+        c.connect();
+        async.elapse(const Duration(hours: 1));
+        final before = t.connectCount;
+        async.elapse(const Duration(hours: 1));
+        expect(t.connectCount - before, 12);
+
+        c.disconnect();
+        async.flushMicrotasks();
+        expect(c.isLoginRefused, isFalse);
+        final stopped = t.connectCount;
+        async.elapse(const Duration(hours: 1));
+        expect(t.connectCount, stopped);
+      });
     });
   });
 

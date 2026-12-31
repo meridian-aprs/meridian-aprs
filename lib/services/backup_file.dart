@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/connection/receive_only_login.dart';
 import '../config/app_version.dart';
 import '../core/credentials/credential_key.dart';
 import '../core/credentials/secure_credential_store.dart';
@@ -67,6 +68,7 @@ class BackupFile {
     'tnc_port',
     // Internal.
     installIdKey,
+    ReceiveOnlyLogin.prefsKey,
     'openfreemap_data_version',
     'ble_diagnostics_enabled_v1',
     'ble_diagnostics_log_v1',

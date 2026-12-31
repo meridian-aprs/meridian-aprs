@@ -82,6 +82,10 @@ abstract class MeridianConnection extends ChangeNotifier {
   /// so the user needs telling. Receiving still works.
   bool get isTxRejected => false;
 
+  /// True when the server turned the login away, so nothing is received either.
+  /// Stays true between attempts, until one is accepted or the user disconnects.
+  bool get isLoginRefused => false;
+
   // ---------------------------------------------------------------------------
   // Beaconing
   // ---------------------------------------------------------------------------

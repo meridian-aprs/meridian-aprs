@@ -105,8 +105,8 @@ class _MyStationSettingsContentState extends State<MyStationSettingsContent> {
         ),
         // Everything below depends on having a license: identity fields
         // (callsign, SSID, address) only matter for outgoing packets —
-        // APRS-IS receive-only mode auto-logs in as `N0CALL/-1` per
-        // ADR-045 — and symbol / comment / position source only feed
+        // APRS-IS receive-only mode logs in with a made-up name (ADR-085)
+        // — and symbol / comment / position source only feed
         // outgoing beacons. Hide the lot in receive-only mode so the
         // screen reflects what actually has effect.
         if (!isLicensed)

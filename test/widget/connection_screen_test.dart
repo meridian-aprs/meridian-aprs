@@ -107,9 +107,7 @@ void main() {
     expect(find.text('ACTIVE CONNECTIONS'), findsNothing);
   });
 
-  testWidgets('says when a login fails because no passcode is saved', (
-    tester,
-  ) async {
+  testWidgets('says why a login fails', (tester) async {
     SharedPreferences.setMockInitialValues({
       'user_callsign': 'W1AW',
       'user_is_licensed': true,
@@ -154,6 +152,14 @@ void main() {
     await tester.pump();
     expect(find.textContaining('did not accept your passcode'), findsOneWidget);
 
+    unawaited(aprsIs.recycle());
+    await tester.pump();
+    transport.lineController.add('# Login by user not allowed');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Login failed'), findsOneWidget);
+    expect(find.textContaining('server refused the login'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox());
     unawaited(aprsIs.disconnect());
     await tester.pump(const Duration(seconds: 1));
@@ -182,6 +188,9 @@ class _LoginTransport extends AprsIsTransport {
   @override
   Future<void> disconnect() async =>
       _states.add(currentStatus = ConnectionStatus.disconnected);
+
+  @override
+  Future<void> forceReset() => disconnect();
 
   @override
   Future<void> dispose() => disconnect();

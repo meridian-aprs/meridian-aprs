@@ -761,7 +761,7 @@ restart it, so a station never goes back on the air without the user asking.
 ## ADR-045: Silent N0CALL/-1 for Unlicensed APRS-IS
 
 **Date:** 2026-04-19
-**Status:** Accepted
+**Status:** Accepted; the login name is superseded by ADR-085
 
 ### Context
 Unlicensed users can still receive APRS packets via APRS-IS. They need to connect but should not transmit or authenticate as a licensed station.
@@ -2470,3 +2470,31 @@ others write. Meridian had a list of muted bulletin sources, but nothing used it
 - Blocking is by callsign, which is not verified on APRS. Someone can use another one, or someone else's.
 - The packet log still shows everything received.
 - There is nobody to report a station to, because APRS has no central operator.
+
+---
+
+## ADR-085: A made-up login name for receive-only use
+
+**Date:** 2026-12-31
+**Status:** Accepted
+**Milestone:** v1.0 — Launch (#226)
+**Supersedes:** the login name in ADR-045
+
+### Context
+
+ADR-045 logged unlicensed users in as `N0CALL`. Most APRS-IS servers now refuse that name, by each operator's own
+configuration. They leave the connection open, so the app showed "Connected" and nothing arrived. APRS-IS also asks for
+unique logins, which a shared name can't be.
+
+### Decision
+
+- Each installation makes up a name once, `MDN` and six random characters, and keeps it. Three letters at the start mean
+  that it can't be anyone's callsign. The passcode is still `-1`, and the app version is sent along.
+- It is not derived from anything on the device, and not part of backup files.
+- When a server refuses a login, licensed or not, the app says so and tries again, usually reaching another server. The
+  waits grow to 5 minutes, or 30 seconds for other failures.
+
+### Consequences
+
+- Servers may one day accept only names formatted like callsigns. Then receive-only use needs another solution.
+- The name lets a server recognize the installation. The privacy policy says so.

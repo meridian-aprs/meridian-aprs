@@ -1,6 +1,6 @@
 /// Tests that [TxService] hard-rejects all TX when the user is unlicensed.
 ///
-/// Also verifies that [AprsIsConnection] substitutes N0CALL/-1 in the login
+/// Also verifies that [AprsIsConnection] substitutes made-up name/-1 in the login
 /// line when [StationSettingsService.isLicensed] is false — see ADR-044/045.
 library;
 
@@ -246,10 +246,10 @@ void main() {
   });
 
   // ---------------------------------------------------------------------------
-  // AprsIsConnection — N0CALL/-1 login substitution
+  // AprsIsConnection — made-up name/-1 login substitution
   // ---------------------------------------------------------------------------
 
-  group('AprsIsConnection — N0CALL/-1 when unlicensed', () {
+  group('AprsIsConnection — made-up name/-1 when unlicensed', () {
     late _CapturingAprsIsTransport transport;
     late AprsIsConnection conn;
 
@@ -271,15 +271,15 @@ void main() {
       await conn.dispose();
     });
 
-    test('connect() applies N0CALL/-1 override when unlicensed', () async {
+    test('connect() applies made-up name/-1 override when unlicensed', () async {
       await conn.connect();
-      // Override pushes a N0CALL/-1 login line into the transport on connect.
+      // Override pushes a made-up name/-1 login line into the transport on connect.
       expect(transport.capturedLoginLines, isNotEmpty);
-      expect(transport.capturedLoginLines.last, contains('N0CALL'));
+      expect(transport.capturedLoginLines.last, startsWith('user MDN'));
       expect(transport.capturedLoginLines.last, contains('-1'));
     });
 
-    test('connect() does NOT force N0CALL when licensed', () async {
+    test('connect() does NOT use the made-up name when licensed', () async {
       conn.setCredentials(
         const ConnectionCredentials(
           callsign: 'W1AW',
@@ -291,11 +291,11 @@ void main() {
       await conn.connect();
       expect(transport.capturedLoginLines.last, contains('W1AW-9'));
       expect(transport.capturedLoginLines.last, contains('12345'));
-      expect(transport.capturedLoginLines.last, isNot(contains('N0CALL')));
+      expect(transport.capturedLoginLines.last, isNot(startsWith('user MDN')));
     });
 
     test(
-      'setCredentials() applies N0CALL/-1 override when unlicensed',
+      'setCredentials() applies made-up name/-1 override when unlicensed',
       () async {
         conn.setCredentials(
           const ConnectionCredentials(
@@ -306,7 +306,7 @@ void main() {
           ),
         );
         expect(
-          transport.capturedLoginLines.any((l) => l.contains('N0CALL')),
+          transport.capturedLoginLines.any((l) => l.startsWith('user MDN')),
           isTrue,
         );
         expect(

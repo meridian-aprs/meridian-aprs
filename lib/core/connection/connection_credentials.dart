@@ -10,9 +10,8 @@
 /// connection core never reaches upward.
 ///
 /// Unlicensed users (ADR-045) still receive a connection with their real
-/// callsign captured in this value; [AprsIsConnection] substitutes the
-/// `N0CALL` / passcode `-1` receive-only form on connect when [isLicensed] is
-/// false.
+/// callsign captured in this value; [AprsIsConnection] substitutes a
+/// receive-only login on connect when [isLicensed] is false.
 library;
 
 import '../../config/app_version.dart';
