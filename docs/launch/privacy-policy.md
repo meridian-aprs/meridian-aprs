@@ -1,9 +1,6 @@
 # Privacy policy
 
-> **Draft, not published.** Fill in the parts in [brackets], and delete this note. This was written from what the code
-> does. It is not legal advice.
-
-*Last updated: [date]*
+*Last updated: December 31, 2026*
 
 Meridian APRS is a free, open source app for amateur radio, made by Eric Pasch, KM4TJO. It has no accounts, ads or
 analytics, and we run no servers that receive your data.
