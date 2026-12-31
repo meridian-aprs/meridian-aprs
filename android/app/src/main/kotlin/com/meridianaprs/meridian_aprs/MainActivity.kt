@@ -1,5 +1,6 @@
 package com.meridianaprs.meridian_aprs
 
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
+import com.pravera.flutter_foreground_task.service.ForegroundService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
@@ -19,21 +21,49 @@ class MainActivity : FlutterActivity() {
     private var pendingNavCallsign: String? = null
     private var classicBtChannel: ClassicBtChannel? = null
 
+    /** Set when this activity goes away but its engine is to stay. */
+    private var keepEngine = false
+
+    /** An engine without an activity, along with what belongs to it. */
+    private class KeptEngine(val engine: FlutterEngine, val classicBt: ClassicBtChannel?)
+
     companion object {
         const val MAIN_ENGINE_ID = "meridian_main_engine"
         const val CHANNEL = "meridian/notifications"
         private const val CHANNEL_ID_MESSAGES = "messages"
         private const val GROUP_KEY = "meridian_messages"
+
+        private var kept: KeptEngine? = null
     }
+
+    // Android closes the activity when the app is swiped away, and also by itself
+    // once the app hasn't been opened for some hours. While the background service
+    // runs, the engine stays, and with it the connections (ADR-083). The next
+    // activity takes it over.
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine? = kept?.engine
+
+    override fun shouldDestroyEngineWithHost(): Boolean = !keepEngine
+
+    @Suppress("DEPRECATION") // Still returns the app's own services.
+    private fun isBackgroundServiceRunning(): Boolean =
+        (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+            .getRunningServices(Int.MAX_VALUE)
+            .any { it.foreground && it.service.className == ForegroundService::class.java.name }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         appContext = applicationContext
 
         // Capture callsign if the process was cold-started by a notification tap.
+        val takenOver = kept?.takeIf { it.engine === flutterEngine }
+        kept = null
         intent?.getStringExtra(MeridianNotificationActionReceiver.EXTRA_CALLSIGN)
             ?.takeIf { it.isNotEmpty() }
-            ?.let { pendingNavCallsign = it }
+            ?.let {
+                // Dart asks for it only when it starts.
+                if (takenOver == null) pendingNavCallsign = it else navigateToThread(flutterEngine, it)
+            }
 
         FlutterEngineCache.getInstance().put(MAIN_ENGINE_ID, flutterEngine)
 
@@ -55,12 +85,22 @@ class MainActivity : FlutterActivity() {
 
         // Classic Bluetooth SPP (RFCOMM) bridge — ADR-069. Owns its own
         // MethodChannel + EventChannel; held for the engine's lifetime.
-        classicBtChannel = ClassicBtChannel(appContext, flutterEngine.dartExecutor.binaryMessenger)
+        classicBtChannel = if (takenOver != null) takenOver.classicBt
+            else ClassicBtChannel(appContext, flutterEngine.dartExecutor.binaryMessenger)
     }
 
+    // Called just before [shouldDestroyEngineWithHost] decides.
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        FlutterEngineCache.getInstance().remove(MAIN_ENGINE_ID)
-        classicBtChannel?.dispose()
+        val cache = FlutterEngineCache.getInstance()
+        // Not if a second activity has started an engine of its own meanwhile.
+        val isCurrent = cache.get(MAIN_ENGINE_ID) === flutterEngine
+        keepEngine = isCurrent && isBackgroundServiceRunning()
+        if (keepEngine) {
+            kept = KeptEngine(flutterEngine, classicBtChannel)
+        } else {
+            if (isCurrent) cache.remove(MAIN_ENGINE_ID)
+            classicBtChannel?.dispose()
+        }
         classicBtChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
@@ -73,13 +113,17 @@ class MainActivity : FlutterActivity() {
 
         val engine = FlutterEngineCache.getInstance().get(MAIN_ENGINE_ID)
         if (engine != null) {
-            try {
-                MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
-                    .invokeMethod("navigateToThread", mapOf("callsign" to callsign))
-            } catch (e: Exception) { /* engine detached */ }
+            navigateToThread(engine, callsign)
         } else {
             pendingNavCallsign = callsign
         }
+    }
+
+    private fun navigateToThread(engine: FlutterEngine, callsign: String) {
+        try {
+            MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
+                .invokeMethod("navigateToThread", mapOf("callsign" to callsign))
+        } catch (e: Exception) { /* engine detached */ }
     }
 
     private fun handlePostMessageNotification(args: Map<String, Any?>) {

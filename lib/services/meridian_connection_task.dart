@@ -18,6 +18,7 @@ import '../core/transport/aprs_is_one_shot.dart';
 import '../core/util/clock.dart';
 import '../database/database_provider.dart';
 import '../database/meridian_database.dart';
+import 'background_log.dart';
 import 'beaconing_service.dart' show BeaconMode, BeaconingService;
 import 'messaging_settings_service.dart';
 import 'station_settings_service.dart';
@@ -96,8 +97,9 @@ class MeridianConnectionTask extends TaskHandler {
         notificationText: text,
       );
 
-  /// True once the main isolate stops answering, usually because the user
-  /// swiped the app away. This isolate then owns the whole notification.
+  /// True once the main isolate stops answering, usually because Android ended
+  /// the app and then restarted only the service. This isolate then beacons and
+  /// owns the whole notification.
   bool _mainGone = false;
 
   /// Whether the main isolate has sent anything since the last heartbeat.
@@ -180,25 +182,34 @@ class MeridianConnectionTask extends TaskHandler {
     // Android started the service by itself: after a reboot, or after ending
     // it. Usually the app isn't running then, so nothing would tell this
     // isolate to beacon.
+    _log('service started by ${starter.name}');
     if (starter == TaskStarter.system) {
       _restartTimer = Timer(_ackTimeout, _resumeWithoutMain);
       _sendToMain({'type': 'task_restarted'});
     }
   }
 
-  /// Continues beaconing after a restart if it was on, over APRS-IS only: the
-  /// TNC connections need the main isolate.
+  void _log(String event) => BackgroundLog.add(event, now: _clock()).ignore();
+
+  /// Continues beaconing without the main isolate if it was on, over APRS-IS
+  /// only: the TNC connections need the main isolate.
+  ///
+  /// That includes when the main isolate had paused beaconing because nothing
+  /// was connected. It can't restart it any more (#100).
   Future<void> _resumeWithoutMain() async {
     _restartTimer = null;
+    if (!_mainGone) _log('the app does not answer');
     _mainGone = true;
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     // The app may have been opened meanwhile, and is then in charge.
     if (!_mainGone) return;
+    if (_wantsBeaconing) return _refreshNotification();
     final mode = prefs.getInt('beacon_mode') ?? BeaconMode.manual.index;
     if (prefs.getBool(BeaconingService.keyActive) == true &&
         mode != BeaconMode.manual.index &&
         StationSettingsService.isLicensedFrom(prefs)) {
+      _log('beaconing without the app');
       _wantsBeaconing = true;
       _activeMode = _readBeaconMode(prefs);
       _scheduleFirstBeacon(
@@ -222,7 +233,8 @@ class MeridianConnectionTask extends TaskHandler {
     // Dart Timer because Dart Timers in the main isolate can be stretched
     // arbitrarily under Android Doze, leaving the in-isolate read watchdog
     // unable to fire (Issue #76).
-    if (!_heardFromMain) _mainGone = true;
+    final lostMain = !_heardFromMain && !_mainGone;
+    if (lostMain) _resumeWithoutMain(); // ignore: unawaited_futures
     _heardFromMain = false;
     _sendToMain({
       'type': 'aprs_is_liveness_check',
@@ -237,7 +249,7 @@ class MeridianConnectionTask extends TaskHandler {
     // only refreshed when this isolate is actually scheduling beacons —
     // otherwise BSM on the main isolate is authoritative for the body
     // (e.g. "Beaconing off" while only a connection is keeping the FGS up).
-    _refreshNotification(); // ignore: unawaited_futures
+    if (!lostMain) _refreshNotification(); // ignore: unawaited_futures
   }
 
   /// Shows what is true from here: the last beacon while the main isolate is
@@ -291,6 +303,7 @@ class MeridianConnectionTask extends TaskHandler {
   void onReceiveData(Object data) {
     if (data is! Map) return;
     _heardFromMain = true;
+    if (_mainGone) _log('the app answers again');
     _mainGone = false;
     _restartTimer?.cancel();
     _restartTimer = null;
@@ -298,12 +311,13 @@ class MeridianConnectionTask extends TaskHandler {
     final type = msg['type'] as String?;
     switch (type) {
       case 'start_beaconing':
+        if (!_wantsBeaconing) _log('told to beacon');
         _wantsBeaconing = true;
-        final lastBeaconTsMs = msg['last_beacon_ts'] as int? ?? 0;
-        _scheduleFirstBeacon(lastBeaconTsMs);
+        _scheduleFirstBeacon(msg['last_beacon_ts'] as int? ?? 0);
       case 'stop_beaconing':
         // Set the gate first so any in-flight `_sendBeacon().whenComplete(
         // _scheduleNextBeacon)` re-arm path no-ops on its next prefs callback.
+        if (_wantsBeaconing) _log('told to stop beaconing');
         _wantsBeaconing = false;
         _beaconTimer?.cancel();
         _beaconTimer = null;
@@ -320,6 +334,7 @@ class MeridianConnectionTask extends TaskHandler {
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    _log(isTimeout ? 'service ended by a time limit' : 'service ended');
     _restartTimer?.cancel();
     _beaconTimer?.cancel();
     _bulletinTimer?.cancel();
@@ -351,7 +366,7 @@ class MeridianConnectionTask extends TaskHandler {
   /// Schedules the first beacon to fire at the right time relative to when the
   /// main isolate last beaconed, so there is no gap after the screen locks.
   void _scheduleFirstBeacon(
-    int lastBeaconTsMs, {
+    int knownTsMs, {
     Duration minDelay = Duration.zero,
   }) {
     _beaconTimer?.cancel();
@@ -359,13 +374,20 @@ class MeridianConnectionTask extends TaskHandler {
     _smart = null;
     // Seed _lastBeaconTs so onRepeatEvent can start updating the notification
     // text immediately, before the first background beacon fires.
-    if (lastBeaconTsMs > 0) _lastBeaconTs = lastBeaconTsMs;
+    if (knownTsMs > 0) _lastBeaconTs = knownTsMs;
     SharedPreferences.getInstance().then((prefs) async {
       await prefs.reload();
       // A `stop_beaconing` IPC could have landed while the prefs load was
       // in flight. Re-check before scheduling anything.
       if (!_wantsBeaconing) return;
       _activeMode = _readBeaconMode(prefs);
+      // The main isolate doesn't know when this one last beaconed. Without
+      // this, every reconnect in the background would send a beacon at once.
+      final lastBeaconTsMs = max(
+        knownTsMs,
+        prefs.getInt(BeaconingService.keyLastBeacon) ?? 0,
+      );
+      if (lastBeaconTsMs > 0) _lastBeaconTs = lastBeaconTsMs;
 
       // Manual mode never auto-fires. The user explicitly chose to send only
       // when triggered; the prior background path would auto-fire anyway,
@@ -653,8 +675,7 @@ class MeridianConnectionTask extends TaskHandler {
       );
     } on TimeoutException {
       // No ack: the main isolate is gone, and any TNC connection with it.
-      _mainGone = true;
-      await _refreshNotification();
+      await _resumeWithoutMain();
     } finally {
       _pendingAcks.remove(id);
       _pendingResults.remove(id);

@@ -56,6 +56,7 @@ class BackupFile {
     // What the phone is doing, and was allowed to do.
     'beaconing_active',
     'bg_last_beacon_ts',
+    'bg_service_log',
     'bg_activity_enabled',
     'map_offline_only',
     'notif_opted_in',

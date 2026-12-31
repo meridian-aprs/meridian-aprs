@@ -2233,7 +2233,8 @@ dead isolate's port fails silently.
 ### Consequences
 
 - A backgrounded app no longer logs in to APRS-IS when the user has disconnected it.
-- RF beacons and bulletins still stop when the app is swiped away, since the TNC connection dies with it.
+- RF beacons and bulletins still stop when the app is swiped away, since the TNC connection dies with it. (No longer:
+  see ADR-083.)
 - "Sent" means written to a live connection without error, not confirmed on air.
 - If the main isolate dies between accepting a request and reporting the result, that packet is not
   recorded and not retried over the fallback; a bulletin is retried on a later tick.
@@ -2505,10 +2506,45 @@ only the main isolate can tell the background isolate to beacon.
 
 ### Consequences
 
-- Receiving and TNC connections do not come back until the app is opened, because they live on the main isolate. The
-  notification says so.
+- After a reboot, receiving and TNC connections do not come back until the app is opened, because they live on the main
+  isolate. The notification says so.
 - Google Play asks for a declaration, with a video, for a `location` service. Beaconing in the background is the use to
   show (#204).
 - The service has this type in receive-only sessions too, which a reviewer may question.
 - Some manufacturers stop background apps regardless. No `WorkManager` fallback: not worth its battery use unless nights
   still end early.
+
+---
+
+## ADR-083: The app keeps running without its screen on Android
+
+**Date:** 2026-12-31
+**Status:** Accepted
+**Milestone:** v1.0 — Launch (#100)
+**Related:** ADR-025, ADR-075, ADR-082
+
+### Context
+
+With ADR-082 the service lasted the night, but Meridian was not connected in the morning. Android clears apps from the
+recent apps once they haven't been opened for some hours (6 on a Pixel with Android 17), and closes their activity. That
+ended the main isolate, and all connections with it. Swiping the app away does the same.
+
+Beaconing should have gone on without it (ADR-075) but had been paused: the main isolate pauses it while nothing is
+connected, and was gone before it had reconnected.
+
+### Decision
+
+- While the foreground service runs, the Flutter engine outlives the activity, and the next activity takes it over.
+  Connections, incoming messages and their notifications go on as if the app were in the background.
+- Without the service, the engine ends with the activity as before.
+- Swiping the app away therefore no longer disconnects it. Android gives no reliable way to tell this from its own
+  cleanup, and the notification shows that Meridian is still running. To disconnect, use the Connection screen.
+- When the main isolate doesn't answer, the background isolate looks up whether beaconing was on and continues it. It no
+  longer relies on having been told. A main isolate that was only slow takes beaconing back.
+- The background isolate keeps a log of the last 200 such events on the phone, to be copied from Settings → Advanced.
+
+### Consequences
+
+- TNC connections survive too, so RF beacons go on after the app is swiped away.
+- The app's memory stays in use for as long as the service runs.
+- The main isolate still ends if Android ends the whole process. Then only the service comes back, as in ADR-082.

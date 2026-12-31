@@ -457,11 +457,13 @@ An Android foreground service keeps transport connections alive when Meridian is
 
 **Key design decision:** The `flutter_foreground_task` `TaskHandler` runs in a background isolate and cannot access Provider-hosted services. All transport connections stay in the main Dart isolate; the background isolate runs only the beacon and bulletin timers while the app is backgrounded.
 
+While the service runs, `MainActivity` keeps the main isolate's engine when Android closes the activity, and the next activity takes it over (ADR-083). Code on the main isolate can't assume that an activity exists.
+
 ### MeridianConnectionTask (`lib/services/meridian_connection_task.dart`)
 
 `TaskHandler` running in the background isolate. Its `onRepeatEvent` fires every 60 seconds as a heartbeat to prevent aggressive OEM firmware (MIUI, OneUI) from terminating idle services. It also times background beacons and bulletins.
 
-It transmits by sending `transmit_beacon` / `transmit_bulletin` to the main isolate, where `BackgroundServiceManager` hands the packet to `TxService` and replies with `transmit_ack`. If no ack arrives within 10 s (app swiped away, service still running), APRS-IS packets go out over a short-lived socket (`lib/core/transport/aprs_is_one_shot.dart`). See ADR-075.
+It transmits by sending `transmit_beacon` / `transmit_bulletin` to the main isolate, where `BackgroundServiceManager` hands the packet to `TxService` and replies with `transmit_ack`. If no ack arrives within 10 s (Android ended the app and restarted only the service), APRS-IS packets go out over a short-lived socket (`lib/core/transport/aprs_is_one_shot.dart`). See ADR-075.
 
 Entry point: `startMeridianConnectionTask()` (top-level function, `@pragma('vm:entry-point')`).
 

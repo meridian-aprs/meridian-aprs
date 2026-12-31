@@ -13,6 +13,7 @@ import 'package:meridian_aprs/core/connection/connection_registry.dart';
 import 'package:meridian_aprs/core/credentials/credential_key.dart';
 import 'package:meridian_aprs/core/packet/aprs_packet.dart';
 import 'package:meridian_aprs/database/meridian_database.dart';
+import 'package:meridian_aprs/services/background_log.dart';
 import 'package:meridian_aprs/services/background_service_manager.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
 import 'package:meridian_aprs/services/meridian_connection_task.dart';
@@ -36,7 +37,8 @@ void main() {
   late (String?, String?) shown; // Notification title and text.
   late List<({String host, int port, String login, String line})> oneShots;
 
-  /// [mainAlive] false simulates the app having been swiped away.
+  /// [mainAlive] false simulates Android having ended the app but not the
+  /// service.
   Future<void> build({
     Map<String, Object> prefs = const {},
     Set<ConnectionType> connected = const {},
@@ -512,6 +514,91 @@ void main() {
       await heartbeat();
       await heartbeat();
       expect(shown, (notConnected, 'Open Meridian to reconnect.'));
+    });
+
+    test('main isolate gone after it paused beaconing: carries on', () async {
+      // The night of 2026-12-31 (#100): the connection dropped, so the app
+      // paused beaconing, and was gone before it could reconnect.
+      await build(
+        mainAlive: false,
+        prefs: {
+          ...auto,
+          'beaconing_active': true,
+          'aprs_is_auto_connect': true,
+        },
+      );
+      await startBeaconing();
+      task.onReceiveData({'type': 'stop_beaconing'});
+      await heartbeat();
+      expect(task.debugWantsBeaconing, isFalse);
+      await heartbeat();
+      expect(task.debugWantsBeaconing, isTrue);
+      expect(task.debugBeaconTimer, isNotNull);
+      await task.debugSendBeacon();
+      expect(oneShots, hasLength(1));
+      final log = await BackgroundLog.read();
+      expect(log.skip(log.length - 4).map((l) => l.substring(20)), [
+        'told to beacon',
+        'told to stop beaconing',
+        'the app does not answer',
+        'beaconing without the app',
+      ]);
+    });
+
+    test('a reconnect does not bring the next beacon forward', () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await build(
+        prefs: {
+          ...auto,
+          'beacon_interval_s': 600,
+          'bg_last_beacon_ts': now - 60000,
+        },
+        connected: {ConnectionType.bleTnc},
+      );
+      // What the app knows: its own last beacon, hours ago.
+      task.onReceiveData({
+        'type': 'start_beaconing',
+        'last_beacon_ts': now - 7200000,
+      });
+      addTearDown(() => task.onReceiveData({'type': 'stop_beaconing'}));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(task.debugBeaconTimer?.isActive, isTrue);
+      expect(reported('transmit_beacon'), isFalse);
+      await heartbeat();
+      expect(shown.$2, 'Beaconing · Last beacon: 1m ago');
+    });
+
+    test('main isolate gone after the user stopped: stays off', () async {
+      await build(
+        mainAlive: false,
+        prefs: {
+          ...auto,
+          'beaconing_active': false,
+          'aprs_is_auto_connect': true,
+        },
+      );
+      await heartbeat();
+      await heartbeat();
+      expect(task.debugWantsBeaconing, isFalse);
+    });
+
+    test('a main isolate that was only slow takes beaconing back', () async {
+      await build(
+        mainAlive: false,
+        prefs: {
+          ...auto,
+          'beaconing_active': true,
+          'aprs_is_auto_connect': true,
+        },
+      );
+      await heartbeat();
+      await heartbeat();
+      expect(task.debugWantsBeaconing, isTrue);
+      // In the foreground, where the app beacons by itself.
+      manager.debugDispatchTaskData(toMain.last);
+      expect(toMain.last['main_gone'], isTrue);
+      expect(task.debugWantsBeaconing, isFalse);
+      expect(task.debugBeaconTimer, isNull);
     });
 
     test('hands the notification back when the main isolate answers', () async {
