@@ -71,7 +71,9 @@ Flutter's native integration layer. Used only where Flutter plugins do not cover
 | KISS/USB Serial | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
 | KISS/BLE | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
 
-The web platform cannot open raw TCP sockets. Web users connect via a WebSocket-to-TCP proxy. This is a documented, acceptable limitation — see `docs/DECISIONS.md` ADR-004.
+The web platform cannot open raw TCP sockets. Web users connect through a relay in `worker/`, a Cloudflare Worker that also serves the app (ADR-084).
+
+To run the web app: `flutter build web --no-web-resources-cdn`, then `npm install` once and `npm run dev` in `worker/`. `flutter run -d chrome` works too, but without APRS-IS.
 
 ---
 

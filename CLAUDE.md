@@ -28,7 +28,7 @@ When you change behavior, **update those docs and point at them** — don't re-d
 | Map | flutter_map + MapLibre vector layer, OpenFreeMap tiles (ADR-078) |
 | BLE | universal_ble (BSD-3-Clause; replaced flutter_blue_plus per ADR-068, after the v2 GPL-incompatibility of ADR-065) |
 | Serial/USB | flutter_libserialport |
-| APRS-IS | Direct TCP to `rotate.aprs2.net:14580` (WebSocket proxy on web) |
+| APRS-IS | Direct TCP to `rotate.aprs2.net:14580` (through the relay in `worker/` on web, ADR-084) |
 | Packet parsing | Pure Dart (no FFI for core logic) |
 | Persistence | drift / SQLite (`meridian.db`) for structured data; SharedPreferences for flat settings (ADR-067) |
 | Android background | flutter_foreground_task (foreground service keepalive) |
@@ -54,7 +54,7 @@ Each layer depends only on layers below it. The **Packet Core is pure Dart** —
 **Transport strategy by platform:**
 - Mobile (iOS/Android): APRS-IS TCP, KISS/BLE
 - Desktop (Linux/macOS/Windows): APRS-IS TCP, KISS/USB serial
-- Web: APRS-IS via WebSocket proxy (browsers cannot open raw TCP)
+- Web: APRS-IS via the relay in `worker/` (browsers cannot open raw TCP)
 
 ---
 

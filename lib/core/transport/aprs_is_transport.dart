@@ -1,14 +1,14 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:flutter/foundation.dart'
-    show debugPrint, kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../packet/aprs_text.dart';
 import '../util/clock.dart';
+import 'aprs_is_socket.dart';
 import 'aprs_transport.dart';
 
-// TODO(web): replace with WebSocketTransport — see ADR-004
+/// The connection to APRS-IS: directly, or through our relay in the browser
+/// (ADR-004).
 class AprsIsTransport implements AprsTransport {
   String _host;
   int _port;
@@ -63,7 +63,7 @@ class AprsIsTransport implements AprsTransport {
   /// credential refreshes.
   String? get filterLine => _filterLine;
 
-  Socket? _socket;
+  AprsIsSocket? _socket;
 
   /// Bumped by every connect, disconnect and reset, so that one still waiting
   /// on the network can tell it has been overtaken.
@@ -112,12 +112,6 @@ class AprsIsTransport implements AprsTransport {
   /// [forceReset] overtakes this call.
   @override
   Future<void> connect() async {
-    assert(
-      !kIsWeb,
-      'AprsIsTransport uses dart:io and cannot run on web. '
-      'Implement WebSocketTransport per ADR-004.',
-    );
-
     final generation = ++_generation;
     _cancelReadWatchdog();
     // Never leave an earlier socket open: the server would see two logins.
@@ -130,50 +124,22 @@ class AprsIsTransport implements AprsTransport {
 
     _emitState(ConnectionStatus.connecting);
     try {
-      final socket = await Socket.connect(
+      final socket = await openAprsIsSocket(
         _host,
         _port,
         timeout: _connectTimeout,
       );
       if (generation != _generation) {
-        socket.done.ignore();
         socket.destroy();
         return;
       }
       _socket = socket;
-      // Socket also implements IOSink, whose .done future completes with the
-      // same SocketException when the OS aborts the connection (e.g. Android
-      // kills TCP sockets on screen lock). Our stream listener's onError
-      // already handles state updates; ignoring .done prevents the same error
-      // from also reaching the zone as an unhandled exception.
-      _socket!.done.ignore();
-
-      // Disable Nagle so short APRS lines flush immediately, and ask the
-      // kernel to send TCP keepalive probes so half-dead sockets surface as
-      // an error instead of hanging silently (Issue #76). SO_KEEPALIVE is a
-      // best-effort hint — some platforms may not honour it through dart:io.
-      _socket!.setOption(SocketOption.tcpNoDelay, true);
-      try {
-        _socket!.setRawOption(
-          RawSocketOption.fromBool(
-            RawSocketOption.levelSocket,
-            // SO_KEEPALIVE, which dart:io has no constant for: 9 on Linux and
-            // Android, 8 on Apple platforms and Windows.
-            Platform.isLinux || Platform.isAndroid ? 9 : 8,
-            true,
-          ),
-        );
-      } catch (e) {
-        debugPrint('AprsIsTransport: SO_KEEPALIVE not honoured: $e');
-      }
-
       _socket!.write(_loginLine);
-      if (_filterLine != null) _socket!.write(_filterLine);
+      if (_filterLine != null) _socket!.write(_filterLine!);
       _emitState(ConnectionStatus.connected);
       _resetReadWatchdog();
 
-      _socketSubscription = _socket!
-          .cast<List<int>>()
+      _socketSubscription = _socket!.input
           // Must accept any bytes: an error here drops the connection (#137).
           .transform(aprsLineDecoder())
           .listen(
@@ -264,15 +230,7 @@ class AprsIsTransport implements AprsTransport {
   bool get debugReadWatchdogActive => _readWatchdog?.isActive ?? false;
 
   @override
-  void sendLine(String line) {
-    try {
-      _socket?.write(line);
-    } on SocketException {
-      // Socket died between the null-check and the write (race between OS
-      // abort and our null-out in onError). Safe to discard — the onError
-      // handler will fire separately and update the connection state.
-    }
-  }
+  void sendLine(String line) => _socket?.write(line);
 
   @override
   Future<void> disconnect() async {

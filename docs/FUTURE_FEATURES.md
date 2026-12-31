@@ -115,7 +115,7 @@ Surface NWS severe weather alerts relevant to the operator's location on the map
 Sync settings, filter presets, and station notes across devices via iCloud / Google Drive.
 
 ### Web Platform
-Full web client via Flutter Web + WebSocket APRS-IS proxy. Web Serial and Web Bluetooth are Chromium-only — acceptable and documented.
+The web app itself has a milestone, see `ROADMAP.md`. Later: TNCs over Web Serial and Web Bluetooth, which only Chromium-based browsers have.
 
 ---
 

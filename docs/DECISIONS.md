@@ -2470,3 +2470,37 @@ others write. Meridian had a list of muted bulletin sources, but nothing used it
 - Blocking is by callsign, which is not verified on APRS. Someone can use another one, or someone else's.
 - The packet log still shows everything received.
 - There is nobody to report a station to, because APRS has no central operator.
+
+---
+
+## ADR-084: One Cloudflare Worker serves the web app and relays APRS-IS
+
+**Date:** 2026-12-31
+**Status:** Accepted
+**Milestone:** Web App (#214, #222)
+**Related:** ADR-004, ADR-062, ADR-067
+
+### Context
+
+ADR-004 planned a WebSocket proxy for the web but left it open. The web app also had not compiled since the database moved
+to drift, whose native part needs `dart:ffi`.
+
+### Decision
+
+- `worker/` holds a Cloudflare Worker that serves `build/web` and relays `/aprs-is` to the APRS-IS server. The app always
+  connects to the address it was loaded from, so nothing has to be configured, and one command runs all of it locally.
+- The relay passes bytes through unchanged. Login, filters, the read watchdog and reconnecting stay in the app and are
+  the same on every platform. Only the socket differs (`aprs_is_socket.dart`).
+- The relay always connects to the server in its own settings, never to one named in the request. It refuses pages from
+  other sites, limits new connections per address, and logs nothing that passes through.
+- It accepts the WebSocket only after it has reached APRS-IS, so a failure looks the same to the app as elsewhere.
+- The browser stores the database with drift's WebAssembly build of SQLite. `web/sqlite3.wasm` and `web/drift_worker.js`
+  come from the drift release in `pubspec.lock` and must be updated with it.
+
+### Consequences
+
+- The APRS-IS server can't be changed in the web app.
+- Callsigns, passcodes and messages pass through our relay. The privacy policy has to say so before this is public (#225).
+- APRS-IS sees Cloudflare's addresses instead of the users'.
+- Two open tabs log in twice with the same callsign, which APRS-IS servers don't allow (#223).
+- No TNC, offline maps, backup file or background operation on the web.

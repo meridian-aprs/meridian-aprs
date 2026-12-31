@@ -312,6 +312,16 @@ The release milestone — release pipeline, store readiness, and final field val
 - ✅ Block a station (#217)
 - Final CI/CD and release pipeline review; App Store + Play Store submission
 
+### Web App
+
+Meridian in the browser at `app.meridianaprs.com`. Has no version number and does not hold up v1.0.
+
+- ✅ The web version builds and starts, and the release builds check it (#214)
+- ✅ Relay for APRS-IS, which also serves the app (#222, ADR-084)
+- Go through the app in the usual browsers, on computers and phones (#223)
+- Publish it (#224)
+- Before it is open to everyone: APRS-IS operators, privacy policy, limits, telling users what is different (#225)
+
 > **v0.15 and v0.16 numbers are skipped** — see Status table.
 
 ---
@@ -334,4 +344,4 @@ Items that were filed as issues but deferred without scheduling. Each is tracked
 
 ---
 
-*Last updated: 2026-12-28*
+*Last updated: 2026-12-31*

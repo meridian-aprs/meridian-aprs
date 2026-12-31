@@ -65,3 +65,7 @@ flutter_*.png
 
 # Ignore env files
 .env
+
+# The web app's Cloudflare Worker
+/worker/node_modules/
+/worker/.wrangler/

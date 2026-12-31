@@ -45,6 +45,7 @@ dependencies:
   material_ui: ^1.12.0
   cupertino_ui: ^1.1.7
   file_picker: ^11.0.3
+  web_socket: ^1.0.1
 
 dependency_overrides:
   # 0.5.0 with a fix for its license list, which kept the open source licenses
