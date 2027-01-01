@@ -1,12 +1,12 @@
 {
-    "name": "meridian_aprs",
-    "short_name": "meridian_aprs",
+    "name": "Meridian APRS",
+    "short_name": "Meridian",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",
     "theme_color": "#4D1D8C",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "description": "APRS for the modern ham: live map, messages and beaconing in your browser.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

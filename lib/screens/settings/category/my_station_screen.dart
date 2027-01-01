@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -96,8 +97,10 @@ class _MyStationSettingsContentState extends State<MyStationSettingsContent> {
         SwitchListTile.adaptive(
           title: const Text('Licensed amateur radio operator'),
           subtitle: const Text(
-            'Required to transmit and to use APRS-IS. Turn off to only '
-            'listen, with a radio and a TNC.',
+            kIsWeb
+                ? 'Required to use APRS-IS.'
+                : 'Required to transmit and to use APRS-IS. Turn off to only '
+                      'listen, with a radio and a TNC.',
           ),
           value: isLicensed,
           onChanged: (v) =>
