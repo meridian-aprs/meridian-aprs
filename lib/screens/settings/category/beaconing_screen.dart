@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../services/background_service_manager.dart';
 import '../../../services/beaconing_service.dart';
 import '../../../services/ios_background_service.dart';
 import '../../../theme/meridian_colors.dart';
 import '../../../ui/utils/platform_route.dart';
+import '../../../ui/widgets/battery_optimization_card.dart';
 import '../advanced_mode_controller.dart';
 import '../smart_beaconing_params_screen.dart';
 import '../widgets/section_header.dart';
@@ -93,7 +95,8 @@ class BeaconingSettingsContent extends StatelessWidget {
                 SwitchListTile.adaptive(
                   title: const Text('Background activity'),
                   subtitle: const Text(
-                    'Keep beaconing active when the screen is locked.',
+                    'Stay connected and keep beaconing when the screen is '
+                    'locked. Some phones stop background apps anyway.',
                   ),
                   value: bsm.backgroundActivityEnabled,
                   onChanged: (v) => context
@@ -126,6 +129,7 @@ class BeaconingSettingsContent extends StatelessWidget {
                       ],
                     ),
                   ),
+                if (bsm.backgroundActivityEnabled) const BackgroundTips(),
               ],
             ),
           ),
@@ -133,6 +137,33 @@ class BeaconingSettingsContent extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What the user can do to keep Meridian running in the background on Android.
+class BackgroundTips extends StatelessWidget {
+  const BackgroundTips({super.key, this.batteryChecker});
+
+  /// See [BatteryOptimizationCard.checker].
+  final Future<bool> Function()? batteryChecker;
+
+  static final _phoneTips = Uri.parse('https://dontkillmyapp.com');
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: BatteryOptimizationCard(checker: batteryChecker),
+      ),
+      ListTile(
+        title: const Text('Meridian stops in the background?'),
+        subtitle: const Text('Settings to check on your phone'),
+        trailing: const Icon(Symbols.open_in_new),
+        onTap: () =>
+            launchUrl(_phoneTips, mode: LaunchMode.externalApplication),
+      ),
+    ],
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import '../../../services/background_log.dart';
 import '../../../ui/utils/platform_route.dart';
 import '../advanced_mode_controller.dart';
 import '../ble_diagnostics_screen.dart';
@@ -36,9 +39,34 @@ class AdvancedSettingsContent extends StatelessWidget {
               context,
             ).push(buildPlatformRoute((_) => const BleDiagnosticsScreen())),
           ),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            ListTile(
+              leading: const Icon(Symbols.content_copy),
+              title: const Text('Copy background log'),
+              subtitle: const Text(
+                'When the background service started, stopped or lost the app. '
+                'Contains no positions or messages.',
+              ),
+              onTap: () => _copyBackgroundLog(context),
+            ),
         ],
         const SizedBox(height: 16),
       ],
+    );
+  }
+
+  Future<void> _copyBackgroundLog(BuildContext context) async {
+    final lines = await BackgroundLog.read();
+    if (lines.isNotEmpty) {
+      await Clipboard.setData(ClipboardData(text: lines.join('\n')));
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          lines.isEmpty ? 'Nothing logged yet' : 'Copied ${lines.length} lines',
+        ),
+      ),
     );
   }
 }

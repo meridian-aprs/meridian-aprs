@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../../../services/background_service_manager.dart';
@@ -58,9 +59,10 @@ class _BeaconingPageState extends State<BeaconingPage> {
       // has NSLocationAlwaysAndWhenInUseUsageDescription set.
       if (_needsBackgroundLocation && !kIsWeb) {
         if (Platform.isAndroid) {
-          await context.read<BackgroundServiceManager>().requestStartService(
-            context,
-          );
+          final running = await context
+              .read<BackgroundServiceManager>()
+              .requestStartService(context);
+          if (running) await _requestBatteryExemption();
         } else if (Platform.isIOS) {
           try {
             await Geolocator.requestPermission();
@@ -71,6 +73,15 @@ class _BeaconingPageState extends State<BeaconingPage> {
       }
     }
     if (mounted) widget.onFinish();
+  }
+
+  Future<void> _requestBatteryExemption() async {
+    try {
+      if (await Permission.ignoreBatteryOptimizations.isGranted) return;
+      await Permission.ignoreBatteryOptimizations.request();
+    } catch (_) {
+      // Non-fatal: it is offered again under Settings → Beaconing.
+    }
   }
 
   Future<void> _openSystemLocationSettings() async {

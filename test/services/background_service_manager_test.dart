@@ -642,6 +642,27 @@ void main() {
     await server.close();
   });
 
+  group('Foreground service setup (ADR-082)', () {
+    test('has no type that Android stops after some hours', () {
+      final manifest = File(
+        'android/app/src/main/AndroidManifest.xml',
+      ).readAsStringSync();
+      final types = RegExp(
+        'android:foregroundServiceType="([^"]*)"',
+      ).allMatches(manifest).map((m) => m[1]);
+      expect(types, ['location']);
+    });
+
+    test('comes back by itself only where Android allows it', () {
+      for (final allowed in [true, false]) {
+        final options = foregroundTaskOptions(canStartInBackground: allowed);
+        expect(options.autoRunOnBoot, allowed);
+        expect(options.allowAutoRestart, allowed);
+        expect(options.allowWakeLock, isTrue);
+      }
+    });
+  });
+
   group('BackgroundServiceManager — starting the service', () {
     Future<(BackgroundServiceManager, FakeForegroundServiceApi)> build({
       required bool startSucceeds,
