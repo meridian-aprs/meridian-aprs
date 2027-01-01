@@ -57,7 +57,7 @@ Primary brand color: `#4D1D8C` — a saturated, warm-leaning purple. Icon assets
 | macOS    | ✅ Supported |
 | Windows  | ✅ Supported |
 | Linux    | ✅ Supported |
-| Web      | ⚠️ Not working at the moment ([#214](https://github.com/meridian-aprs/meridian-aprs/issues/214)) |
+| Web      | 🧪 Works in desktop Chromium, not online yet ([#224](https://github.com/meridian-aprs/meridian-aprs/issues/224)) |
 
 Meridian needs iOS 15 or later, or macOS 14.3 or later. On Windows and Linux, the map needs a graphics driver with Vulkan 1.1. Offline maps are not available on the web.
 
@@ -67,7 +67,7 @@ Meridian needs iOS 15 or later, or macOS 14.3 or later. On Windows and Linux, th
 
 ## Licensing Notice
 
-> ⚠️ A valid amateur radio license is required to **transmit** — both over RF and via APRS-IS. APRS-IS packets can be gated to RF by iGates, so the same rules apply. Receiving and monitoring packets is open to everyone — no license needed. Know the rules in your region before transmitting.
+> ⚠️ A valid amateur radio license is required to **transmit** — both over RF and via APRS-IS. APRS-IS packets can be gated to RF by iGates, so the same rules apply. Connecting to APRS-IS needs a license and your own callsign, even just to listen. Receiving by radio, with a TNC, is open to everyone. Know the rules in your region before transmitting.
 
 ---
 

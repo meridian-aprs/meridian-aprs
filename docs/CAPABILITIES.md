@@ -126,7 +126,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Matcher precedence | Bulletin → Direct → Group (ADR-055) — load-bearing for ACK correctness |
 | Messaging tabs | Direct / Groups / Bulletins via platform-adaptive segmented control (ADR-059) |
 | Compose | 67-byte body cap (an accented letter counts as two, an emoji as four or more; ADR-077); CallsignField with regex validation |
-| TX gating | Hard-blocked when `isLicensed == false`; APRS-IS uses `N0CALL/-1` silently for unlicensed users |
+| TX gating | Hard-blocked when `isLicensed == false`; APRS-IS also needs a license and a valid callsign, to receive too (ADR-085) |
 
 ---
 
@@ -166,7 +166,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 
 | Platform | Strategy |
 |---|---|
-| Android | `flutter_foreground_task` foreground service; persistent notification, which also says when the app is gone and beaconing has stopped, or that Meridian is receive-only; auto-reconnect; background packet RX + beaconing in a separate isolate (ADR-025, ADR-061) |
+| Android | `flutter_foreground_task` foreground service; persistent notification, which also says when the app is gone and beaconing has stopped, or that Meridian is receive-only; auto-reconnect; background packet RX + beaconing in a separate isolate (ADR-025, ADR-061); no time limit (ADR-082); stays connected when swiped away or cleared from recent apps (ADR-083) |
 | iOS | Main isolate continues in background (ADR-032); `voip` + `bluetooth-central` + `location` `UIBackgroundModes`; Live Activity for Dynamic Island / Lock Screen status (ADR-030, ADR-031) |
 | macOS | App keeps running while foregrounded; no background-specific lifecycle |
 | Windows | Same |
@@ -175,8 +175,9 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 
 - **Layered defences for APRS-IS background RX (Android):** read-side idle watchdog, `SO_KEEPALIVE`, FGS heartbeat, 30 s background reconnect (ADR-061, Issue #76)
 - **APRS-IS auto-reconnect (all native platforms):** drops and failed launch-time connects are retried with 2–30 s backoff until the user disconnects (ADR-076)
-- **APRS-IS login check:** when the server answers `unverified` to a licensed login, the status pill and Connection screen warn that nothing sent is being accepted
-- **Background notifications:** delivered while app is backgrounded on Android, iOS, macOS; on Android, only while the foreground service survives (#100)
+- **APRS-IS login check:** when the server answers `unverified` to a login, the status pill and Connection screen warn that nothing sent is being accepted. When it refuses a login altogether, they say so, and the app keeps trying
+- **Background notifications:** delivered while app is backgrounded on Android, iOS, macOS; on Android, only while the app is running or its foreground service keeps it alive
+- **After a reboot, or if Android ends the app (Android):** with "Allow all the time" location, beaconing continues over APRS-IS if it was on. Receiving and TNC connections resume when the app is opened (ADR-082)
 - **Live Activity (iOS):** structurally implemented; ⚠ requires App Group `group.com.meridianaprs.meridianAprs` setup in Apple Developer Portal before functioning (v1.0 task #47)
 
 ---
@@ -320,7 +321,7 @@ Y = supported, P = partial / pending validation, — = not supported.
 
 ## 14. Open Issues with Active User Impact
 
-- **#100 Android overnight background operation** — Android can kill the foreground service after several hours, which stops background receive and beaconing until the app is reopened. Mitigations scheduled for v1.0.
+- **Android background operation on some phones** — some manufacturers stop background apps whatever the app does. Settings → Beaconing links to tips for each make.
 - **Web version** — builds and runs, but only checked in desktop Chromium so far (#223), and not online yet (#224).
 
 ---

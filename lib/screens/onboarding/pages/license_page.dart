@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
@@ -59,8 +60,11 @@ class _LicensePageState extends State<LicensePage> {
             _OptionCard(
               icon: Symbols.hearing,
               title: "I'm not licensed (receive only)",
-              subtitle:
-                  'Listen to the APRS network. No transmitting — for now.',
+              subtitle: kIsWeb
+                  ? 'You need the app for phones and computers, to listen '
+                        'with a radio and a TNC.'
+                  : 'Listen with a radio and a TNC. No internet feed '
+                        '(APRS-IS) and no transmitting.',
               selected: _isLicensed == false,
               onTap: () => _select(false),
             ),

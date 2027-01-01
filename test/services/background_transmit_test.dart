@@ -3,6 +3,8 @@
 library;
 
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter_foreground_task/flutter_foreground_task.dart'
+    show TaskStarter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,6 +13,7 @@ import 'package:meridian_aprs/core/connection/connection_registry.dart';
 import 'package:meridian_aprs/core/credentials/credential_key.dart';
 import 'package:meridian_aprs/core/packet/aprs_packet.dart';
 import 'package:meridian_aprs/database/meridian_database.dart';
+import 'package:meridian_aprs/services/background_log.dart';
 import 'package:meridian_aprs/services/background_service_manager.dart';
 import 'package:meridian_aprs/services/beaconing_service.dart';
 import 'package:meridian_aprs/services/meridian_connection_task.dart';
@@ -34,7 +37,8 @@ void main() {
   late (String?, String?) shown; // Notification title and text.
   late List<({String host, int port, String login, String line})> oneShots;
 
-  /// [mainAlive] false simulates the app having been swiped away.
+  /// [mainAlive] false simulates Android having ended the app but not the
+  /// service.
   Future<void> build({
     Map<String, Object> prefs = const {},
     Set<ConnectionType> connected = const {},
@@ -42,7 +46,7 @@ void main() {
     bool mainAlive = true,
   }) async {
     SharedPreferences.setMockInitialValues({
-      'user_callsign': 'N0CALL',
+      'user_callsign': 'W1AW',
       'user_ssid': 9,
       'user_is_licensed': true,
       'user_location_source': 1,
@@ -131,6 +135,76 @@ void main() {
       null;
 
   bool reported(String type) => toMain.any((m) => m['type'] == type);
+
+  group('service started by Android', () {
+    const wasBeaconing = <String, Object>{
+      'beaconing_active': true,
+      'beacon_mode': 1, // auto
+      'beacon_interval_s': 600,
+    };
+
+    /// Long enough for the main isolate to be taken for gone.
+    Future<void> restart([TaskStarter starter = TaskStarter.system]) async {
+      await task.onStart(DateTime.now(), starter);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      addTearDown(() => task.onDestroy(DateTime.now(), false));
+    }
+
+    test('continues beaconing over APRS-IS without the app', () async {
+      await build(
+        mainAlive: false,
+        prefs: {...wasBeaconing, 'aprs_is_auto_connect': true},
+      );
+      await restart();
+      expect(task.debugWantsBeaconing, isTrue);
+      expect(task.debugBeaconTimer, isNotNull);
+
+      await task.debugSendBeacon();
+      expect(oneShots, hasLength(1));
+      expect(shown.$1, 'Meridian — Beaconing via APRS-IS');
+    });
+
+    for (final (what, prefs) in <(String, Map<String, Object>)>[
+      ('beaconing was off', {...wasBeaconing, 'beaconing_active': false}),
+      ('the mode is manual', {...wasBeaconing, 'beacon_mode': 0}),
+      ('the user is unlicensed', {...wasBeaconing, 'user_is_licensed': false}),
+    ]) {
+      test('does not beacon if $what', () async {
+        await build(mainAlive: false, prefs: prefs);
+        await restart();
+        expect(task.debugWantsBeaconing, isFalse);
+        expect(task.debugBeaconTimer, isNull);
+        expect(shown, (
+          'Meridian — Not connected',
+          'Open Meridian to reconnect.',
+        ));
+      });
+    }
+
+    test('leaves beaconing to the app if it is running', () async {
+      await build(prefs: wasBeaconing);
+      await restart();
+      expect(reported('task_restarted'), isTrue);
+      expect(task.debugWantsBeaconing, isFalse);
+      expect(shown, (null, null));
+    });
+
+    test('hands over when the app is opened', () async {
+      await build(mainAlive: false, prefs: wasBeaconing);
+      await restart();
+      expect(task.debugWantsBeaconing, isTrue);
+      manager.debugReclaimBeaconing();
+      expect(task.debugWantsBeaconing, isFalse);
+      expect(task.debugBeaconTimer, isNull);
+    });
+
+    test('a start by the app waits to be told', () async {
+      await build(mainAlive: false, prefs: wasBeaconing);
+      await restart(TaskStarter.developer);
+      expect(reported('task_restarted'), isFalse);
+      expect(task.debugWantsBeaconing, isFalse);
+    });
+  });
 
   group('beacon, main isolate alive', () {
     test('Classic BT is the only enabled connection', () async {
@@ -279,13 +353,23 @@ void main() {
       expect(oneShots.single.port, 10152);
       expect(
         oneShots.single.login,
-        'user N0CALL-9 pass 12345 vers meridian-aprs $kAppVersion\r\n',
+        'user W1AW-9 pass 12345 vers meridian-aprs $kAppVersion\r\n',
       );
       expect(await recorded(), isTrue);
     });
 
     test('no fallback when the user disconnected APRS-IS', () async {
       await build(mainAlive: false, prefs: {'aprs_is_auto_connect': false});
+      await beacon();
+      expect(oneShots, isEmpty);
+      expect(await recorded(), isFalse);
+    });
+
+    test('no fallback without a valid callsign', () async {
+      await build(
+        mainAlive: false,
+        prefs: {'aprs_is_auto_connect': true, 'user_callsign': 'N0CALL'},
+      );
       await beacon();
       expect(oneShots, isEmpty);
       expect(await recorded(), isFalse);
@@ -440,6 +524,91 @@ void main() {
       await heartbeat();
       await heartbeat();
       expect(shown, (notConnected, 'Open Meridian to reconnect.'));
+    });
+
+    test('main isolate gone after it paused beaconing: carries on', () async {
+      // The night of 2026-12-31 (#100): the connection dropped, so the app
+      // paused beaconing, and was gone before it could reconnect.
+      await build(
+        mainAlive: false,
+        prefs: {
+          ...auto,
+          'beaconing_active': true,
+          'aprs_is_auto_connect': true,
+        },
+      );
+      await startBeaconing();
+      task.onReceiveData({'type': 'stop_beaconing'});
+      await heartbeat();
+      expect(task.debugWantsBeaconing, isFalse);
+      await heartbeat();
+      expect(task.debugWantsBeaconing, isTrue);
+      expect(task.debugBeaconTimer, isNotNull);
+      await task.debugSendBeacon();
+      expect(oneShots, hasLength(1));
+      final log = await BackgroundLog.read();
+      expect(log.skip(log.length - 4).map((l) => l.substring(20)), [
+        'told to beacon',
+        'told to stop beaconing',
+        'the app does not answer',
+        'beaconing without the app',
+      ]);
+    });
+
+    test('a reconnect does not bring the next beacon forward', () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await build(
+        prefs: {
+          ...auto,
+          'beacon_interval_s': 600,
+          'bg_last_beacon_ts': now - 60000,
+        },
+        connected: {ConnectionType.bleTnc},
+      );
+      // What the app knows: its own last beacon, hours ago.
+      task.onReceiveData({
+        'type': 'start_beaconing',
+        'last_beacon_ts': now - 7200000,
+      });
+      addTearDown(() => task.onReceiveData({'type': 'stop_beaconing'}));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(task.debugBeaconTimer?.isActive, isTrue);
+      expect(reported('transmit_beacon'), isFalse);
+      await heartbeat();
+      expect(shown.$2, 'Beaconing · Last beacon: 1m ago');
+    });
+
+    test('main isolate gone after the user stopped: stays off', () async {
+      await build(
+        mainAlive: false,
+        prefs: {
+          ...auto,
+          'beaconing_active': false,
+          'aprs_is_auto_connect': true,
+        },
+      );
+      await heartbeat();
+      await heartbeat();
+      expect(task.debugWantsBeaconing, isFalse);
+    });
+
+    test('a main isolate that was only slow takes beaconing back', () async {
+      await build(
+        mainAlive: false,
+        prefs: {
+          ...auto,
+          'beaconing_active': true,
+          'aprs_is_auto_connect': true,
+        },
+      );
+      await heartbeat();
+      await heartbeat();
+      expect(task.debugWantsBeaconing, isTrue);
+      // In the foreground, where the app beacons by itself.
+      manager.debugDispatchTaskData(toMain.last);
+      expect(toMain.last['main_gone'], isTrue);
+      expect(task.debugWantsBeaconing, isFalse);
+      expect(task.debugBeaconTimer, isNull);
     });
 
     test('hands the notification back when the main isolate answers', () async {

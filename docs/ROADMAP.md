@@ -299,7 +299,7 @@ The release milestone — release pipeline, store readiness, and final field val
 
 - Android release signing config (replace debug keystore + gitignored `key.properties`) (#46)
 - iOS Live Activity App Group portal setup — `group.com.meridianaprs.meridianAprs` on both Runner and `MeridianLiveActivity` bundle IDs (#47)
-- Overnight background survival on Android — battery-optimization exclusion, restart on boot, honest expectations in onboarding (#100)
+- ✅ Overnight background survival on Android — no 6-hour limit, beaconing resumes after a reboot, battery exemption offered in Settings and onboarding (#100)
 - ✅ Release-build CI (#63). A signed iOS archive is still to be tried (#47)
 - Physical iPhone 16 Pro validation — Cupertino tier visual audit, iOS background beaconing, Live Activity, BLE TNC pairing (#92)
 - Map checks on iPhone, macOS, Windows, Linux, web, and older Android phones, including what the map shows without a Vulkan 1.1 driver (#188)
@@ -310,6 +310,7 @@ The release milestone — release pipeline, store readiness, and final field val
 - Privacy policy (#201) and a basic website to publish it on (#202)
 - Store listings (#203), and privacy and permission declarations (#204)
 - ✅ Block a station (#217)
+- ✅ APRS-IS only with a licensed callsign; a refused login is shown (#226)
 - Final CI/CD and release pipeline review; App Store + Play Store submission
 
 ### Web App

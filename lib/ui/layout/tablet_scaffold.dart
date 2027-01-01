@@ -182,9 +182,9 @@ class _TabletScaffoldState extends State<TabletScaffold> {
     // Select only the connection state this scaffold renders, so it rebuilds on
     // connection-state transitions rather than every registry notify. See the
     // provider-read convention in mobile_scaffold.dart (#57).
-    final (status, isAnyConnected, txRejected) = context
+    final (status, isAnyConnected, loginProblem) = context
         .select<ConnectionRegistry, (ConnectionStatus, bool, bool)>(
-          (r) => (r.aggregateStatus, r.isAnyConnected, r.isAnyTxRejected),
+          (r) => (r.aggregateStatus, r.isAnyConnected, r.hasLoginProblem),
         );
     return Scaffold(
       appBar: AppBar(
@@ -194,7 +194,7 @@ class _TabletScaffoldState extends State<TabletScaffold> {
           MeridianStatusPill(
             status: status,
             label: _aggregateLabel(status),
-            warning: txRejected ? 'Login failed' : null,
+            warning: loginProblem ? 'Login failed' : null,
             onTap: _navigateToConnection,
           ),
           IconButton(

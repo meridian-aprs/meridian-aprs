@@ -65,8 +65,10 @@ class ConnectionRegistry extends ChangeNotifier {
   /// True if at least one connection is [ConnectionStatus.connected].
   bool get isAnyConnected => _connections.any((c) => c.isConnected);
 
-  /// See [MeridianConnection.isTxRejected].
-  bool get isAnyTxRejected => _connections.any((c) => c.isTxRejected);
+  /// See [MeridianConnection.isTxRejected] and
+  /// [MeridianConnection.isLoginRefused].
+  bool get hasLoginProblem =>
+      _connections.any((c) => c.isTxRejected || c.isLoginRefused);
 
   /// Aggregated status across all connections, following the priority order:
   ///   connected > reconnecting > connecting > waitingForDevice > error > disconnected

@@ -17,9 +17,8 @@ import 'meridian_connection.dart';
 /// interface. Beaconing is enabled by default and persisted to
 /// SharedPreferences under the key `beacon_enabled_aprs_is`.
 ///
-/// When [ConnectionCredentials.isLicensed] is false, the APRS-IS login line
-/// is substituted with `N0CALL` / passcode `-1` on every [connect] call — see
-/// ADR-045.
+/// Without credentials that [ConnectionCredentials.canUseAprsIs], it never
+/// connects, and [connect] does nothing — ADR-085.
 ///
 /// While the user wants the connection ([autoConnect]), any drop or failed
 /// attempt is retried with backoff until it succeeds or [disconnect] is called,
@@ -148,19 +147,35 @@ class AprsIsConnection extends MeridianConnection {
   bool? _loginVerified;
 
   /// An unverified login can only receive; the server silently drops the rest.
-  /// Unlicensed users log in that way on purpose (ADR-045).
   @override
-  bool get isTxRejected =>
-      isConnected &&
-      _loginVerified == false &&
-      (_credentials?.isLicensed ?? false);
+  bool get isTxRejected => isConnected && _loginVerified == false;
+
+  @override
+  bool get isLoginRefused => _loginRefused;
+  bool _loginRefused = false;
 
   static final _logresp = RegExp(r'^# logresp \S+ (verified|unverified)\b');
 
+  /// `# Login by user not allowed` and `# Invalid username format, not allowed`.
+  static final _refusal = RegExp(
+    r'^# (login by|invalid username)\b.*\bnot allowed\b',
+    caseSensitive: false,
+  );
+
   void _onLine(String line) {
+    if (_loginVerified == null && _refusal.hasMatch(line)) {
+      debugPrint('AprsIsConnection: login refused: $line');
+      _loginRefused = true;
+      // The server keeps the connection open but sends nothing. Servers differ
+      // in whom they refuse, and the next attempt usually reaches another.
+      _transport.forceReset(); // ignore: unawaited_futures
+      notifyListeners();
+      return;
+    }
     final verified = _logresp.firstMatch(line)?.group(1);
     if (verified == null) return;
     _loginVerified = verified == 'verified';
+    _loginRefused = false;
     notifyListeners();
   }
 
@@ -223,6 +238,9 @@ class AprsIsConnection extends MeridianConnection {
   static const _kFirstRetryDelay = Duration(seconds: 2);
   static const _kMaxRetryDelay = Duration(seconds: 30);
 
+  /// Waiting won't help much if every server refuses us, so don't pester them.
+  static const _kMaxRefusedRetryDelay = Duration(minutes: 5);
+
   /// A session shorter than this doesn't reset the backoff, so a server that
   /// accepts and then drops us is not hammered every two seconds.
   static const _kStableAfter = Duration(seconds: 30);
@@ -245,9 +263,14 @@ class AprsIsConnection extends MeridianConnection {
       ? ConnectionStatus.reconnecting
       : s;
 
-  /// Makes one connection attempt. Returns false if [disconnect] or a newer
-  /// attempt overtook it. Schedules a retry before rethrowing a failure.
+  /// Makes one connection attempt. Returns false if it isn't allowed to, or if
+  /// [disconnect] or a newer attempt overtook it. Schedules a retry before
+  /// rethrowing a failure.
   Future<bool> _open() async {
+    if (!canConnect) {
+      debugPrint('AprsIsConnection: not connecting without a valid callsign');
+      return false;
+    }
     final id = ++_openId;
     _opening = true;
     _retryTimer?.cancel();
@@ -287,8 +310,9 @@ class AprsIsConnection extends MeridianConnection {
     if (since != null && _clock().difference(since) >= _kStableAfter) {
       _retryAttempt = 0;
     }
-    var delay = _kFirstRetryDelay * (1 << _retryAttempt.clamp(0, 4));
-    if (_backgrounded || delay > _kMaxRetryDelay) delay = _kMaxRetryDelay;
+    final maxDelay = _loginRefused ? _kMaxRefusedRetryDelay : _kMaxRetryDelay;
+    var delay = _kFirstRetryDelay * (1 << _retryAttempt.clamp(0, 8));
+    if (_backgrounded || delay > maxDelay) delay = maxDelay;
     _retryAttempt++;
     debugPrint('AprsIsConnection: retrying in ${delay.inSeconds}s');
     _retryTimer = Timer(delay, _retry);
@@ -330,6 +354,7 @@ class AprsIsConnection extends MeridianConnection {
   Future<void> disconnect() async {
     // Before the socket closes, so the drop isn't taken for an unwanted one.
     _autoConnect = false;
+    _loginRefused = false;
     _stopRetrying();
     SharedPreferences.getInstance().then(
       (p) => p.setBool(_kAutoConnectKey, false),
@@ -387,7 +412,7 @@ class AprsIsConnection extends MeridianConnection {
   Future<void> loadPersistedSettings() async {
     final prefs = await SharedPreferences.getInstance();
     _beaconingEnabled = prefs.getBool(_kBeaconingKey) ?? true;
-    _autoConnect = prefs.getBool(_kAutoConnectKey) ?? false;
+    _autoConnect = canConnect && autoConnectFrom(prefs);
     final override = prefs.getString(_kServerOverrideKey);
     if (override != null && override.isNotEmpty) {
       _applyServerOverride(override);
@@ -402,20 +427,24 @@ class AprsIsConnection extends MeridianConnection {
   /// Currently-held credentials snapshot, or null if none has been set yet.
   ConnectionCredentials? get credentials => _credentials;
 
+  /// Whether we have a callsign to log in with (ADR-085).
+  bool get canConnect => _credentials?.canUseAprsIs ?? false;
+
   /// Replace the credentials used on the next [connect] call.
   ///
-  /// Safe to call while disconnected. Has no effect on an active connection —
-  /// reconnect to apply the new credentials. Also applies the resulting login
+  /// Disconnects if they no longer allow a login. Otherwise has no effect on an
+  /// active connection — reconnect to apply the new credentials. Also applies the resulting login
   /// line to the underlying transport immediately so that later inspection or
   /// reconnect paths see a consistent value.
-  ///
-  /// When [ConnectionCredentials.isLicensed] is false, the login line is
-  /// overridden with the N0CALL/-1 receive-only form — see ADR-045.
   void setCredentials(ConnectionCredentials credentials, {String? filterLine}) {
     final callsignChanged = _credentials?.callsign != credentials.callsign;
     _credentials = credentials;
     _applyCredentialsToTransport(filterLine: filterLine);
     if (callsignChanged && filterLine == null) _refreshFilter();
+    if (!canConnect &&
+        (_autoConnect || status != ConnectionStatus.disconnected)) {
+      disconnect(); // ignore: unawaited_futures
+    }
   }
 
   /// Update only the APRS-IS server-side filter line.
@@ -427,31 +456,17 @@ class AprsIsConnection extends MeridianConnection {
     _transport.setFilterLine(filterLine);
   }
 
-  // ---------------------------------------------------------------------------
-  // License-mode override
-  // ---------------------------------------------------------------------------
-
-  /// Computes the login line the transport should carry given the current
-  /// credentials and licensed state. Returns the N0CALL/-1 receive-only line
-  /// whenever credentials are absent or the user is unlicensed (ADR-045).
-  String _effectiveLoginLine() {
-    final creds = _credentials;
-    if (creds == null || !creds.isLicensed) {
-      return 'user N0CALL pass -1 vers meridian-aprs\r\n';
-    }
-    return creds.aprsIsLoginLine;
-  }
-
-  /// Pushes the current effective login (and optional filter) into the
-  /// underlying transport. Invoked on [connect] and whenever credentials
-  /// change so the licensed-state override always takes effect before the
-  /// next connection attempt.
+  /// Pushes the current login (and optional filter) into the underlying
+  /// transport. Invoked on [connect] and whenever credentials change.
   ///
   /// Deliberately leaves the transport's filter line alone unless [filterLine]
   /// is non-null — credential refreshes must not erase the persistent filter
   /// (Issue #84). Pass an explicit [filterLine] to update both at once.
   void _applyCredentialsToTransport({String? filterLine}) {
-    _transport.updateLoginLine(_effectiveLoginLine());
+    final credentials = _credentials;
+    if (credentials != null && credentials.canUseAprsIs) {
+      _transport.updateLoginLine(credentials.aprsIsLoginLine);
+    }
     if (filterLine != null) {
       _transport.setFilterLine(filterLine);
     }
