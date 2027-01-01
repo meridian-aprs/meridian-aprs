@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:meridian_aprs/core/connection/aprs_is_connection.dart';
+import 'package:meridian_aprs/core/connection/connection_credentials.dart';
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
 import 'package:meridian_aprs/core/transport/aprs_is_transport.dart';
 import 'package:meridian_aprs/services/background_service_manager.dart';
@@ -111,6 +112,13 @@ _buildDeps({bool licensed = true}) async {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+const _aprsIsCredentials = ConnectionCredentials(
+  callsign: 'W1AW',
+  ssid: 9,
+  passcode: '12345',
+  isLicensed: true,
+);
 
 void main() {
   group('BackgroundServiceManager — state', () {
@@ -574,6 +582,7 @@ void main() {
       });
       final conn = AprsIsConnection(
         AprsIsTransport(host: '127.0.0.1', port: server.port, loginLine: ''),
+        credentials: _aprsIsCredentials,
       );
       final deps = await _buildDeps();
       deps.registry.register(conn);
@@ -613,6 +622,7 @@ void main() {
     });
     final conn = AprsIsConnection(
       AprsIsTransport(host: '127.0.0.1', port: server.port, loginLine: ''),
+      credentials: _aprsIsCredentials,
     );
     final deps = await _buildDeps();
     deps.registry.register(conn);

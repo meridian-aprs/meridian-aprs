@@ -9,12 +9,11 @@
 /// [StationSettingsService] and pushes it into the connection, so the
 /// connection core never reaches upward.
 ///
-/// Unlicensed users (ADR-045) still receive a connection with their real
-/// callsign captured in this value; [AprsIsConnection] substitutes a
-/// receive-only login on connect when [isLicensed] is false.
+/// [AprsIsConnection] only connects when [canUseAprsIs] is true (ADR-085).
 library;
 
 import '../../config/app_version.dart';
+import '../callsign.dart';
 
 class ConnectionCredentials {
   const ConnectionCredentials({
@@ -32,13 +31,15 @@ class ConnectionCredentials {
   final int ssid;
 
   /// APRS-IS passcode string. Empty if not yet entered — in that case
-  /// [aprsIsLoginLine] falls back to the unlicensed `-1` passcode.
+  /// [aprsIsLoginLine] falls back to the receive-only `-1` passcode.
   final String passcode;
 
-  /// Whether the user has declared themselves licensed. When false,
-  /// connections that authenticate must force a receive-only login
-  /// (see [AprsIsConnection]).
+  /// Whether the user has declared themselves licensed.
   final bool isLicensed;
+
+  /// Whether these may log in to APRS-IS, which is for licensed amateurs under
+  /// their own callsign (ADR-085).
+  bool get canUseAprsIs => isLicensed && isValidCallsign(fullAddress);
 
   /// Full AX.25 address string, e.g. `W1AW-9` (or `W1AW` when SSID is 0).
   String get fullAddress {
@@ -49,10 +50,8 @@ class ConnectionCredentials {
   /// APRS-IS login line ending in `\r\n`, ready for
   /// [AprsIsTransport.updateLoginLine] / the initial connect handshake.
   ///
-  /// Always emits a valid login — if [passcode] is empty, the unlicensed
-  /// `-1` passcode is used (receive-only mode, accepted by APRS-IS servers).
-  /// [AprsIsConnection] will further override the entire line when
-  /// [isLicensed] is false.
+  /// If [passcode] is empty, `-1` is sent, which lets the server send us
+  /// packets but not accept any. Only meant for use when [canUseAprsIs].
   String get aprsIsLoginLine {
     final effectivePasscode = passcode.isEmpty ? '-1' : passcode;
     return 'user $fullAddress pass $effectivePasscode '

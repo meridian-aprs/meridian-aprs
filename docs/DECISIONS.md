@@ -761,7 +761,7 @@ restart it, so a station never goes back on the air without the user asking.
 ## ADR-045: Silent N0CALL/-1 for Unlicensed APRS-IS
 
 **Date:** 2026-04-19
-**Status:** Accepted; the login name is superseded by ADR-085
+**Status:** Superseded by ADR-085
 
 ### Context
 Unlicensed users can still receive APRS packets via APRS-IS. They need to connect but should not transmit or authenticate as a licensed station.
@@ -2473,28 +2473,33 @@ others write. Meridian had a list of muted bulletin sources, but nothing used it
 
 ---
 
-## ADR-085: A made-up login name for receive-only use
+## ADR-085: APRS-IS needs a licensed callsign
 
-**Date:** 2026-12-31
+**Date:** 2027-01-01
 **Status:** Accepted
 **Milestone:** v1.0 — Launch (#226)
-**Supersedes:** the login name in ADR-045
+**Supersedes:** ADR-045
 
 ### Context
 
-ADR-045 logged unlicensed users in as `N0CALL`. Most APRS-IS servers now refuse that name, by each operator's own
-configuration. They leave the connection open, so the app showed "Connected" and nothing arrived. APRS-IS also asks for
-unique logins, which a shared name can't be.
+ADR-045 logged unlicensed users in to APRS-IS as `N0CALL`. Most servers now refuse that name, by each operator's own
+configuration. They leave the connection open, so the app showed "Connected" and nothing arrived.
+
+Logging in under a random name worked, but we asked an APRS-IS operator first. The network is meant for amateur radio
+use, and made-up callsigns would likely upset its volunteers. People should enter their own.
 
 ### Decision
 
-- Each installation makes up a name once, `MDN` and six random characters, and keeps it. Three letters at the start mean
-  that it can't be anyone's callsign. The passcode is still `-1`, and the app version is sent along.
-- It is not derived from anything on the device, and not part of backup files.
-- When a server refuses a login, licensed or not, the app says so and tries again, usually reaching another server. The
-  waits grow to 5 minutes, or 30 seconds for other failures.
+- `AprsIsConnection` only connects for a user who says they are licensed and has entered a valid callsign. This covers
+  reconnecting and the Android background isolate. Losing either one disconnects.
+- Without them, the app explains why instead of offering to connect. Listening through a TNC stays open to everyone.
+- A missing passcode doesn't prevent connecting. The server then sends packets but accepts none, and the app says so.
+- `isValidCallsign` checks only the format, and covers prefixes such as `2E0`, `9A1` and `S57`, which the earlier check
+  rejected. It can't tell whether a callsign was issued, or to whom.
+- When a server refuses a login, the app says so and tries again, usually reaching another server. The waits grow to
+  5 minutes, or 30 seconds for other failures.
 
 ### Consequences
 
-- Servers may one day accept only names formatted like callsigns. Then receive-only use needs another solution.
-- The name lets a server recognize the installation. The privacy policy says so.
+- Without a license and a TNC, the app receives nothing. A feed of our own could serve those users later.
+- Someone who updates from a version that connected without a license is disconnected.

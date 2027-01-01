@@ -45,8 +45,8 @@ Like any internet service, each of these can see your IP address. Two of them al
 which is often the area around you.
 
 - **APRS-IS**, a network of servers run by volunteers. The app sends your callsign and passcode to log in, what you
-  transmit, and the area you are looking at, so that the server can send the stations there. In receive-only mode it
-  logs in with a random name instead, which it makes up once and keeps. This connection is not encrypted. You can choose a different server, or not connect.
+  transmit, and the area you are looking at, so that the server can send the stations there. This connection is not
+  encrypted. You can choose a different server, or not connect.
 - **OpenFreeMap** (openfreemap.org) provides the map. It can see which areas you view or save. To avoid this, save areas
   in advance and turn on Offline only.
 - **OpenStreetMap's search** (Nominatim) receives the place you type when you search for a location. See the

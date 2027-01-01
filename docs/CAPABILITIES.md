@@ -126,7 +126,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 | Matcher precedence | Bulletin → Direct → Group (ADR-055) — load-bearing for ACK correctness |
 | Messaging tabs | Direct / Groups / Bulletins via platform-adaptive segmented control (ADR-059) |
 | Compose | 67-byte body cap (an accented letter counts as two, an emoji as four or more; ADR-077); CallsignField with regex validation |
-| TX gating | Hard-blocked when `isLicensed == false`; APRS-IS login with a made-up name and passcode `-1` for unlicensed users (ADR-085) |
+| TX gating | Hard-blocked when `isLicensed == false`; APRS-IS also needs a license and a valid callsign, to receive too (ADR-085) |
 
 ---
 
@@ -175,7 +175,7 @@ Pure-Dart parser dispatching on the APRS Data Type Identifier byte. Sealed `Aprs
 
 - **Layered defences for APRS-IS background RX (Android):** read-side idle watchdog, `SO_KEEPALIVE`, FGS heartbeat, 30 s background reconnect (ADR-061, Issue #76)
 - **APRS-IS auto-reconnect (all native platforms):** drops and failed launch-time connects are retried with 2–30 s backoff until the user disconnects (ADR-076)
-- **APRS-IS login check:** when the server answers `unverified` to a licensed login, the status pill and Connection screen warn that nothing sent is being accepted. When it refuses a login altogether, they say so, and the app keeps trying
+- **APRS-IS login check:** when the server answers `unverified` to a login, the status pill and Connection screen warn that nothing sent is being accepted. When it refuses a login altogether, they say so, and the app keeps trying
 - **Background notifications:** delivered while app is backgrounded on Android, iOS, macOS; on Android, only while the foreground service survives (#100)
 - **Live Activity (iOS):** structurally implemented; ⚠ requires App Group `group.com.meridianaprs.meridianAprs` setup in Apple Developer Portal before functioning (v1.0 task #47)
 

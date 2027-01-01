@@ -42,7 +42,7 @@ void main() {
     bool mainAlive = true,
   }) async {
     SharedPreferences.setMockInitialValues({
-      'user_callsign': 'N0CALL',
+      'user_callsign': 'W1AW',
       'user_ssid': 9,
       'user_is_licensed': true,
       'user_location_source': 1,
@@ -279,13 +279,23 @@ void main() {
       expect(oneShots.single.port, 10152);
       expect(
         oneShots.single.login,
-        'user N0CALL-9 pass 12345 vers meridian-aprs $kAppVersion\r\n',
+        'user W1AW-9 pass 12345 vers meridian-aprs $kAppVersion\r\n',
       );
       expect(await recorded(), isTrue);
     });
 
     test('no fallback when the user disconnected APRS-IS', () async {
       await build(mainAlive: false, prefs: {'aprs_is_auto_connect': false});
+      await beacon();
+      expect(oneShots, isEmpty);
+      expect(await recorded(), isFalse);
+    });
+
+    test('no fallback without a valid callsign', () async {
+      await build(
+        mainAlive: false,
+        prefs: {'aprs_is_auto_connect': true, 'user_callsign': 'N0CALL'},
+      );
       await beacon();
       expect(oneShots, isEmpty);
       expect(await recorded(), isFalse);

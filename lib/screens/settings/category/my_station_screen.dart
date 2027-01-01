@@ -96,18 +96,17 @@ class _MyStationSettingsContentState extends State<MyStationSettingsContent> {
         SwitchListTile.adaptive(
           title: const Text('Licensed amateur radio operator'),
           subtitle: const Text(
-            'Required to transmit. Turn off to use Meridian in receive-only '
-            'mode (no beacons, messages, or bulletins are sent).',
+            'Required to transmit and to use APRS-IS. Turn off to only '
+            'listen, with a radio and a TNC.',
           ),
           value: isLicensed,
           onChanged: (v) =>
               context.read<StationSettingsService>().setIsLicensed(v),
         ),
         // Everything below depends on having a license: identity fields
-        // (callsign, SSID, address) only matter for outgoing packets —
-        // APRS-IS receive-only mode logs in with a made-up name (ADR-085)
-        // — and symbol / comment / position source only feed
-        // outgoing beacons. Hide the lot in receive-only mode so the
+        // (callsign, SSID, address) only matter for outgoing packets and
+        // APRS-IS, which needs a license too (ADR-085), and symbol /
+        // comment / position source only feed outgoing beacons. Hide the lot in receive-only mode so the
         // screen reflects what actually has effect.
         if (!isLicensed)
           const Padding(

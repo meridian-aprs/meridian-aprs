@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/callsign.dart';
 import '../../../core/connection/aprs_is_connection.dart';
 import '../../../core/connection/connection_registry.dart';
 import '../../../services/station_settings_service.dart';
@@ -35,14 +36,12 @@ class _CallsignPageState extends State<CallsignPage> {
     _callsignController.text = settings.callsign;
     _passcodeController.text = settings.passcode;
     _ssid = settings.ssid;
-    _callsignValid = kAmateurCallsignRegex.hasMatch(settings.callsign.trim());
+    _callsignValid = isValidCallsign(settings.callsign.trim());
     _callsignController.addListener(_onCallsignChanged);
   }
 
   void _onCallsignChanged() {
-    final valid = kAmateurCallsignRegex.hasMatch(
-      _callsignController.text.trim(),
-    );
+    final valid = isValidCallsign(_callsignController.text.trim());
     if (valid != _callsignValid) {
       setState(() => _callsignValid = valid);
     } else {

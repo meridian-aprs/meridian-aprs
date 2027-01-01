@@ -67,7 +67,7 @@ Meridian needs iOS 15 or later, or macOS 14.3 or later. On Windows and Linux, th
 
 ## Licensing Notice
 
-> ⚠️ A valid amateur radio license is required to **transmit** — both over RF and via APRS-IS. APRS-IS packets can be gated to RF by iGates, so the same rules apply. Receiving and monitoring packets is open to everyone — no license needed. Know the rules in your region before transmitting.
+> ⚠️ A valid amateur radio license is required to **transmit** — both over RF and via APRS-IS. APRS-IS packets can be gated to RF by iGates, so the same rules apply. Connecting to APRS-IS needs a license and your own callsign, even just to listen. Receiving by radio, with a TNC, is open to everyone. Know the rules in your region before transmitting.
 
 ---
 

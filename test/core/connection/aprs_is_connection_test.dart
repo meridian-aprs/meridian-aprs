@@ -7,7 +7,6 @@ import 'package:meridian_aprs/core/connection/aprs_is_filter_config.dart';
 import 'package:meridian_aprs/core/connection/connection_credentials.dart';
 import 'package:meridian_aprs/core/connection/lat_lng_box.dart';
 import 'package:meridian_aprs/core/connection/meridian_connection.dart';
-import 'package:meridian_aprs/core/connection/receive_only_login.dart';
 import 'package:meridian_aprs/core/transport/aprs_is_transport.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -90,6 +89,13 @@ class _FakeAprsIsTransport extends AprsIsTransport {
 // Tests
 // ---------------------------------------------------------------------------
 
+const _licensed = ConnectionCredentials(
+  callsign: 'W1ABC',
+  ssid: 7,
+  passcode: '12345',
+  isLicensed: true,
+);
+
 void main() {
   late _FakeAprsIsTransport transport;
   late AprsIsConnection conn;
@@ -97,7 +103,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     transport = _FakeAprsIsTransport();
-    conn = AprsIsConnection(transport);
+    conn = AprsIsConnection(transport, credentials: _licensed);
   });
 
   tearDown(() async {
@@ -105,17 +111,7 @@ void main() {
   });
 
   group('login verification (#143)', () {
-    void login({required bool licensed}) => conn.setCredentials(
-      ConnectionCredentials(
-        callsign: 'W1ABC',
-        ssid: 7,
-        passcode: '12345',
-        isLicensed: licensed,
-      ),
-    );
-
     test('a rejected passcode is flagged until the next login', () async {
-      login(licensed: true);
       await conn.connect();
       expect(conn.isLoginVerified, isNull);
       expect(conn.isTxRejected, isFalse);
@@ -136,60 +132,74 @@ void main() {
       expect(conn.isLoginVerified, isTrue);
       expect(conn.isTxRejected, isFalse);
     });
+  });
 
-    test('an unlicensed login is expected to be unverified', () async {
-      login(licensed: false);
+  group('needs a licensed callsign (ADR-085)', () {
+    final rejected = {
+      'not licensed': _licensed.copyWith(isLicensed: false),
+      'no callsign': _licensed.copyWith(callsign: ''),
+      'a placeholder': _licensed.copyWith(callsign: 'N0CALL'),
+      'not a callsign': _licensed.copyWith(callsign: 'HELLO'),
+      'two SSIDs': _licensed.copyWith(callsign: 'W1ABC-9'),
+    };
+    for (final MapEntry(key: reason, value: credentials) in rejected.entries) {
+      test('never connects: $reason', () async {
+        SharedPreferences.setMockInitialValues({'aprs_is_auto_connect': true});
+        final c = AprsIsConnection(transport, credentials: credentials);
+        await c.loadPersistedSettings();
+        await c.connect();
+        await c.recycle();
+        expect(transport.connectCalled, isFalse);
+        expect(c.status, ConnectionStatus.disconnected);
+      });
+    }
+
+    test('losing it disconnects for good', () async {
       await conn.connect();
-      transport.pushLine('# logresp N0CALL unverified, server T2TEST');
+      conn.setCredentials(_licensed.copyWith(isLicensed: false));
       await pumpEventQueue();
-      expect(conn.isLoginVerified, isFalse);
-      expect(conn.isTxRejected, isFalse);
+      expect(conn.isConnected, isFalse);
+      expect(conn.autoConnect, isFalse);
+
+      conn.setCredentials(_licensed);
+      await pumpEventQueue();
+      expect(transport.connectCount, 1);
+      await conn.connect();
+      expect(conn.isConnected, isTrue);
+    });
+
+    test('losing it stops the retries', () {
+      fakeAsync((async) {
+        final t = _FakeAprsIsTransport();
+        final c = AprsIsConnection(t, credentials: _licensed);
+        c.connect();
+        async.flushMicrotasks();
+        t.offline = true;
+        t.pushStatus(ConnectionStatus.disconnected);
+        async.flushMicrotasks();
+        expect(c.status, ConnectionStatus.reconnecting);
+        c.setCredentials(_licensed.copyWith(callsign: ''));
+        async.elapse(const Duration(minutes: 10));
+        expect(t.connectCount, 1);
+        expect(c.status, ConnectionStatus.disconnected);
+      });
+    });
+
+    test('a missing passcode still connects, to listen', () async {
+      conn.setCredentials(_licensed.copyWith(passcode: ''));
+      await conn.connect();
+      expect(transport.loginLine, startsWith('user W1ABC-7 pass -1 vers '));
     });
   });
 
-  group('receive-only login (#226)', () {
-    const unlicensed = ConnectionCredentials(
-      callsign: '',
-      ssid: 0,
-      passcode: '',
-      isLicensed: false,
-    );
-
-    test('uses a made-up name that stays the same', () async {
-      conn.setCredentials(unlicensed);
-      await conn.loadPersistedSettings();
-      await conn.connect();
-      expect(
-        transport.loginLine,
-        matches(
-          RegExp(r'^user MDN[0-9B-Z]{6} pass -1 vers meridian-aprs \d\S*\r\n$'),
-        ),
-      );
-
-      final t2 = _FakeAprsIsTransport();
-      final conn2 = AprsIsConnection(t2, credentials: unlicensed);
-      addTearDown(conn2.dispose);
-      await conn2.loadPersistedSettings();
-      await conn2.connect();
-      expect(t2.loginLine, transport.loginLine);
-    });
-
-    test('made-up names differ and are never a possible callsign', () {
-      final names = {for (var i = 0; i < 200; i++) ReceiveOnlyLogin.create()};
-      expect(names, hasLength(200));
-      final callsign = RegExp(
-        r'^([1-9][A-Z][A-Z]?[0-9]|[A-Z][2-9A-Z]?[0-9])[A-Z]{1,4}$',
-      );
-      expect(names.where(callsign.hasMatch), isEmpty);
-    });
-
+  group('refused login (#226)', () {
     void run(
       void Function(FakeAsync, _FakeAprsIsTransport, AprsIsConnection) body,
     ) => fakeAsync((async) {
       final t = _FakeAprsIsTransport();
       final c = AprsIsConnection(
         t,
-        credentials: unlicensed,
+        credentials: _licensed,
         clock: () => DateTime(2026).add(async.elapsed),
       );
       body(async, t, c);
@@ -213,7 +223,7 @@ void main() {
         expect(t.connectCount, 2);
         expect(c.isLoginRefused, isTrue);
 
-        t.pushLine('# logresp MDN123456 unverified, server T2TEST');
+        t.pushLine('# logresp W1ABC-7 verified, server T2TEST');
         async.flushMicrotasks();
         expect(c.isLoginRefused, isFalse);
         expect(c.isTxRejected, isFalse);
@@ -301,6 +311,7 @@ void main() {
       final t = _FakeAprsIsTransport();
       final c = AprsIsConnection(
         t,
+        credentials: _licensed,
         clock: () => DateTime.utc(2026).add(async.elapsed),
       );
       c.connect();
@@ -391,7 +402,7 @@ void main() {
     test('a first connect that fails is reported, not retried', () {
       fakeAsync((async) {
         final t = _FakeAprsIsTransport()..offline = true;
-        final c = AprsIsConnection(t);
+        final c = AprsIsConnection(t, credentials: _licensed);
         Object? error;
         c.connect().catchError((Object e) => error = e);
         async.elapse(const Duration(minutes: 1));
@@ -405,7 +416,7 @@ void main() {
       SharedPreferences.setMockInitialValues({'aprs_is_auto_connect': true});
       fakeAsync((async) {
         final t = _FakeAprsIsTransport()..offline = true;
-        final c = AprsIsConnection(t);
+        final c = AprsIsConnection(t, credentials: _licensed);
         c.loadPersistedSettings();
         async.flushMicrotasks();
         expect(c.autoConnect, isTrue);
@@ -515,7 +526,8 @@ void main() {
     expect(
       transport.sentLines.single,
       '#filter a/48.25/-123.25/46.75/-121.75 '
-      'g/BLN0/BLN1/BLN2/BLN3/BLN4/BLN5/BLN6/BLN7/BLN8/BLN9\r\n',
+      'g/BLN0/BLN1/BLN2/BLN3/BLN4/BLN5/BLN6/BLN7/BLN8/BLN9 '
+      'g/W1ABC/W1ABC-*\r\n',
     );
   });
 
@@ -556,7 +568,8 @@ void main() {
     expect(
       transport.sentLines.last,
       '#filter a/48.00/-130.00/40.00/-120.00 '
-      'g/BLN0/BLN1/BLN2/BLN3/BLN4/BLN5/BLN6/BLN7/BLN8/BLN9\r\n',
+      'g/BLN0/BLN1/BLN2/BLN3/BLN4/BLN5/BLN6/BLN7/BLN8/BLN9 '
+      'g/W1ABC/W1ABC-*\r\n',
     );
   });
 
@@ -720,7 +733,7 @@ void main() {
         callsign: 'W1ABC',
         ssid: 7,
         passcode: '',
-        isLicensed: false,
+        isLicensed: true,
       ),
     );
     conn.onMessageGroupsChanged(['CQ*']);

@@ -1,7 +1,7 @@
 /// Tests that [TxService] hard-rejects all TX when the user is unlicensed.
 ///
-/// Also verifies that [AprsIsConnection] substitutes made-up name/-1 in the login
-/// line when [StationSettingsService.isLicensed] is false — see ADR-044/045.
+/// Also verifies that [AprsIsConnection] never connects when
+/// [StationSettingsService.isLicensed] is false — see ADR-044/085.
 library;
 
 import 'dart:async';
@@ -245,75 +245,30 @@ void main() {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // AprsIsConnection — made-up name/-1 login substitution
-  // ---------------------------------------------------------------------------
+  test('AprsIsConnection connects only when licensed', () async {
+    SharedPreferences.setMockInitialValues({});
+    const licensed = ConnectionCredentials(
+      callsign: 'W1AW',
+      ssid: 9,
+      passcode: '12345',
+      isLicensed: true,
+    );
+    final transport = _CapturingAprsIsTransport();
+    final conn = AprsIsConnection(
+      transport,
+      credentials: licensed.copyWith(isLicensed: false),
+    );
+    addTearDown(conn.dispose);
+    await conn.connect();
+    expect(conn.isConnected, isFalse);
+    expect(transport.capturedLoginLines, isEmpty);
 
-  group('AprsIsConnection — made-up name/-1 when unlicensed', () {
-    late _CapturingAprsIsTransport transport;
-    late AprsIsConnection conn;
-
-    setUp(() async {
-      SharedPreferences.setMockInitialValues({});
-      transport = _CapturingAprsIsTransport();
-      conn = AprsIsConnection(
-        transport,
-        credentials: const ConnectionCredentials(
-          callsign: 'W1AW',
-          ssid: 9,
-          passcode: '12345',
-          isLicensed: false,
-        ),
-      );
-    });
-
-    tearDown(() async {
-      await conn.dispose();
-    });
-
-    test('connect() applies made-up name/-1 override when unlicensed', () async {
-      await conn.connect();
-      // Override pushes a made-up name/-1 login line into the transport on connect.
-      expect(transport.capturedLoginLines, isNotEmpty);
-      expect(transport.capturedLoginLines.last, startsWith('user MDN'));
-      expect(transport.capturedLoginLines.last, contains('-1'));
-    });
-
-    test('connect() does NOT use the made-up name when licensed', () async {
-      conn.setCredentials(
-        const ConnectionCredentials(
-          callsign: 'W1AW',
-          ssid: 9,
-          passcode: '12345',
-          isLicensed: true,
-        ),
-      );
-      await conn.connect();
-      expect(transport.capturedLoginLines.last, contains('W1AW-9'));
-      expect(transport.capturedLoginLines.last, contains('12345'));
-      expect(transport.capturedLoginLines.last, isNot(startsWith('user MDN')));
-    });
-
-    test(
-      'setCredentials() applies made-up name/-1 override when unlicensed',
-      () async {
-        conn.setCredentials(
-          const ConnectionCredentials(
-            callsign: 'W1AW',
-            ssid: 9,
-            passcode: '12345',
-            isLicensed: false,
-          ),
-        );
-        expect(
-          transport.capturedLoginLines.any((l) => l.startsWith('user MDN')),
-          isTrue,
-        );
-        expect(
-          transport.capturedLoginLines.any((l) => l.contains('-1')),
-          isTrue,
-        );
-      },
+    conn.setCredentials(licensed);
+    await conn.connect();
+    expect(conn.isConnected, isTrue);
+    expect(
+      transport.capturedLoginLines.last,
+      startsWith('user W1AW-9 pass 12345 vers '),
     );
   });
 }

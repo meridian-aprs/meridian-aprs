@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../config/app_version.dart';
 import '../transport/aprs_is_transport.dart';
 import '../util/clock.dart';
 import 'aprs_is_filter_builder.dart';
@@ -11,7 +10,6 @@ import 'aprs_is_filter_config.dart';
 import 'connection_credentials.dart';
 import 'lat_lng_box.dart';
 import 'meridian_connection.dart';
-import 'receive_only_login.dart';
 
 /// APRS-IS connection over TCP (or WebSocket proxy on web — see ADR-004).
 ///
@@ -19,9 +17,8 @@ import 'receive_only_login.dart';
 /// interface. Beaconing is enabled by default and persisted to
 /// SharedPreferences under the key `beacon_enabled_aprs_is`.
 ///
-/// When [ConnectionCredentials.isLicensed] is false, the APRS-IS login line
-/// is substituted with a made-up name and passcode `-1` on every [connect]
-/// call — see [ReceiveOnlyLogin].
+/// Without credentials that [ConnectionCredentials.canUseAprsIs], it never
+/// connects, and [connect] does nothing — ADR-085.
 ///
 /// While the user wants the connection ([autoConnect]), any drop or failed
 /// attempt is retried with backoff until it succeeds or [disconnect] is called,
@@ -150,12 +147,8 @@ class AprsIsConnection extends MeridianConnection {
   bool? _loginVerified;
 
   /// An unverified login can only receive; the server silently drops the rest.
-  /// Unlicensed users log in that way on purpose (ADR-045).
   @override
-  bool get isTxRejected =>
-      isConnected &&
-      _loginVerified == false &&
-      (_credentials?.isLicensed ?? false);
+  bool get isTxRejected => isConnected && _loginVerified == false;
 
   @override
   bool get isLoginRefused => _loginRefused;
@@ -270,9 +263,14 @@ class AprsIsConnection extends MeridianConnection {
       ? ConnectionStatus.reconnecting
       : s;
 
-  /// Makes one connection attempt. Returns false if [disconnect] or a newer
-  /// attempt overtook it. Schedules a retry before rethrowing a failure.
+  /// Makes one connection attempt. Returns false if it isn't allowed to, or if
+  /// [disconnect] or a newer attempt overtook it. Schedules a retry before
+  /// rethrowing a failure.
   Future<bool> _open() async {
+    if (!canConnect) {
+      debugPrint('AprsIsConnection: not connecting without a valid callsign');
+      return false;
+    }
     final id = ++_openId;
     _opening = true;
     _retryTimer?.cancel();
@@ -414,8 +412,7 @@ class AprsIsConnection extends MeridianConnection {
   Future<void> loadPersistedSettings() async {
     final prefs = await SharedPreferences.getInstance();
     _beaconingEnabled = prefs.getBool(_kBeaconingKey) ?? true;
-    _autoConnect = prefs.getBool(_kAutoConnectKey) ?? false;
-    _receiveOnlyName = await ReceiveOnlyLogin.load(prefs, _receiveOnlyName);
+    _autoConnect = canConnect && autoConnectFrom(prefs);
     final override = prefs.getString(_kServerOverrideKey);
     if (override != null && override.isNotEmpty) {
       _applyServerOverride(override);
@@ -430,20 +427,24 @@ class AprsIsConnection extends MeridianConnection {
   /// Currently-held credentials snapshot, or null if none has been set yet.
   ConnectionCredentials? get credentials => _credentials;
 
+  /// Whether we have a callsign to log in with (ADR-085).
+  bool get canConnect => _credentials?.canUseAprsIs ?? false;
+
   /// Replace the credentials used on the next [connect] call.
   ///
-  /// Safe to call while disconnected. Has no effect on an active connection —
-  /// reconnect to apply the new credentials. Also applies the resulting login
+  /// Disconnects if they no longer allow a login. Otherwise has no effect on an
+  /// active connection — reconnect to apply the new credentials. Also applies the resulting login
   /// line to the underlying transport immediately so that later inspection or
   /// reconnect paths see a consistent value.
-  ///
-  /// When [ConnectionCredentials.isLicensed] is false, the login line is
-  /// overridden with the receive-only form — see [ReceiveOnlyLogin].
   void setCredentials(ConnectionCredentials credentials, {String? filterLine}) {
     final callsignChanged = _credentials?.callsign != credentials.callsign;
     _credentials = credentials;
     _applyCredentialsToTransport(filterLine: filterLine);
     if (callsignChanged && filterLine == null) _refreshFilter();
+    if (!canConnect &&
+        (_autoConnect || status != ConnectionStatus.disconnected)) {
+      disconnect(); // ignore: unawaited_futures
+    }
   }
 
   /// Update only the APRS-IS server-side filter line.
@@ -455,35 +456,17 @@ class AprsIsConnection extends MeridianConnection {
     _transport.setFilterLine(filterLine);
   }
 
-  // ---------------------------------------------------------------------------
-  // License-mode override
-  // ---------------------------------------------------------------------------
-
-  /// Replaced by the saved one in [loadPersistedSettings].
-  String _receiveOnlyName = ReceiveOnlyLogin.create();
-
-  /// Computes the login line the transport should carry given the current
-  /// credentials and licensed state. Returns the receive-only line whenever
-  /// there is no callsign or the user is unlicensed (ADR-085).
-  String _effectiveLoginLine() {
-    final creds = _credentials;
-    if (creds == null || !creds.isLicensed || creds.callsign.isEmpty) {
-      return 'user $_receiveOnlyName pass -1 '
-          'vers meridian-aprs $kAppVersion\r\n';
-    }
-    return creds.aprsIsLoginLine;
-  }
-
-  /// Pushes the current effective login (and optional filter) into the
-  /// underlying transport. Invoked on [connect] and whenever credentials
-  /// change so the licensed-state override always takes effect before the
-  /// next connection attempt.
+  /// Pushes the current login (and optional filter) into the underlying
+  /// transport. Invoked on [connect] and whenever credentials change.
   ///
   /// Deliberately leaves the transport's filter line alone unless [filterLine]
   /// is non-null — credential refreshes must not erase the persistent filter
   /// (Issue #84). Pass an explicit [filterLine] to update both at once.
   void _applyCredentialsToTransport({String? filterLine}) {
-    _transport.updateLoginLine(_effectiveLoginLine());
+    final credentials = _credentials;
+    if (credentials != null && credentials.canUseAprsIs) {
+      _transport.updateLoginLine(credentials.aprsIsLoginLine);
+    }
     if (filterLine != null) {
       _transport.setFilterLine(filterLine);
     }
