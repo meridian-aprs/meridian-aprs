@@ -52,7 +52,7 @@ Made by Eric Pasch, KM4TJO.
 
 On the App Store, remove the line about classic Bluetooth, because iPhones don't support it.
 
-**Support email:** support@meridianaprs.com · **Website:** https://www.meridianaprs.com · **Privacy policy:** [address, #202]
+**Support email:** support@meridianaprs.com · **Website:** https://www.meridianaprs.com · **Privacy policy:** https://www.meridianaprs.com/privacy/
 
 The App Store also needs the address of a support page. It can be a page on the website that shows the email address.
 
