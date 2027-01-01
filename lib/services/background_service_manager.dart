@@ -50,25 +50,35 @@ class _DefaultForegroundServiceApi implements ForegroundServiceApi {
     required String notificationTitle,
     required String notificationText,
     required VoidCallback callback,
-  }) => FlutterForegroundTask.startService(
-    serviceId: serviceId,
-    notificationTitle: notificationTitle,
-    notificationText: notificationText,
-    // Without this it uses the launcher icon.
-    notificationIcon: const NotificationIcon(
-      metaDataName: 'com.meridianaprs.NOTIFICATION_ICON',
-    ),
-    callback: callback,
-  );
+  }) async {
+    BackgroundServiceManager._init(await _currentTaskOptions());
+    return FlutterForegroundTask.startService(
+      serviceId: serviceId,
+      notificationTitle: notificationTitle,
+      notificationText: notificationText,
+      // Without this it uses the launcher icon.
+      notificationIcon: const NotificationIcon(
+        metaDataName: 'com.meridianaprs.NOTIFICATION_ICON',
+      ),
+      callback: callback,
+    );
+  }
 
   @override
   Future<ServiceRequestResult> updateService({
     String? notificationTitle,
     String? notificationText,
-  }) => FlutterForegroundTask.updateService(
+  }) async => FlutterForegroundTask.updateService(
+    // The permission may have been granted since the service started.
+    foregroundTaskOptions: await _currentTaskOptions(),
     notificationTitle: notificationTitle,
     notificationText: notificationText,
   );
+
+  static Future<ForegroundTaskOptions> _currentTaskOptions() async =>
+      foregroundTaskOptions(
+        canStartInBackground: await Permission.locationAlways.status.isGranted,
+      );
 
   @override
   Future<ServiceRequestResult> stopService() =>
@@ -77,6 +87,23 @@ class _DefaultForegroundServiceApi implements ForegroundServiceApi {
   @override
   Future<bool> isRunningService() => FlutterForegroundTask.isRunningService;
 }
+
+/// Options for the foreground service.
+///
+/// Android refuses to start a `location` service from the background without
+/// "Allow all the time", and the app then crashes. So the service only comes
+/// back by itself, after a reboot or after Android ended it, when that has been
+/// granted.
+@visibleForTesting
+ForegroundTaskOptions foregroundTaskOptions({
+  required bool canStartInBackground,
+}) => ForegroundTaskOptions(
+  eventAction: ForegroundTaskEventAction.repeat(60000),
+  autoRunOnBoot: canStartInBackground,
+  allowAutoRestart: canStartInBackground,
+  allowWakeLock: true,
+  allowWifiLock: true,
+);
 
 /// State of the Android foreground service keepalive.
 enum BackgroundServiceState {
@@ -240,6 +267,11 @@ class BackgroundServiceManager extends ChangeNotifier
 
   static void initOptions() {
     if (!Platform.isAndroid) return;
+    // Replaced when the service starts.
+    _init(foregroundTaskOptions(canStartInBackground: false));
+  }
+
+  static void _init(ForegroundTaskOptions options) {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'meridian_connection',
@@ -252,12 +284,7 @@ class BackgroundServiceManager extends ChangeNotifier
       iosNotificationOptions: const IOSNotificationOptions(
         showNotification: false,
       ),
-      foregroundTaskOptions: ForegroundTaskOptions(
-        eventAction: ForegroundTaskEventAction.repeat(60000),
-        autoRunOnBoot: false,
-        allowWakeLock: true,
-        allowWifiLock: true,
-      ),
+      foregroundTaskOptions: options,
     );
   }
 
@@ -380,7 +407,7 @@ class BackgroundServiceManager extends ChangeNotifier
     // signalling keeps state hygiene readable and protects against any
     // future path where stopService doesn't fully tear down the isolate.
     if (_bgBeaconSignalled) {
-      FlutterForegroundTask.sendDataToTask({'type': 'stop_beaconing'});
+      _sendToTask({'type': 'stop_beaconing'});
       _bgBeaconSignalled = false;
     }
     await _taskApi.stopService();
@@ -392,8 +419,10 @@ class BackgroundServiceManager extends ChangeNotifier
   // App lifecycle — background/foreground handoff
   // ---------------------------------------------------------------------------
 
-  /// True once the Flutter engine is being torn down (app swiped away) while
-  /// the foreground service lives on. Stops the disconnects caused by
+  /// True once the Flutter engine is being torn down. That happens when Android
+  /// closes the activity while the foreground service isn't running; otherwise
+  /// the engine stays and everything goes on (ADR-083). Stops the disconnects
+  /// caused by
   /// [_handleDetached] from being read as the user's intent, which would tell
   /// the background isolate to stop beaconing.
   bool _detached = false;
@@ -411,10 +440,21 @@ class BackgroundServiceManager extends ChangeNotifier
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.detached) {
-      if (!kIsWeb && Platform.isAndroid) _handleDetached();
+      if (kIsWeb || !Platform.isAndroid) return;
+      if (!isRunning) _handleDetached();
+      // Opened behind the lock screen, the app may never have been paused.
+      if (isRunning && !_isInBackground) _enterBackground();
       return;
     }
-    _detached = false;
+    if (_detached) {
+      // The engine was kept after all.
+      _detached = false;
+      for (final conn in _registry.all.whereType<AprsIsConnection>()) {
+        if (conn.autoConnect) {
+          conn.connect().ignore();
+        }
+      }
+    }
     // Before the isRunning check: the service may have died in between.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.resumed) {
@@ -425,27 +465,7 @@ class BackgroundServiceManager extends ChangeNotifier
     if (kIsWeb || !Platform.isAndroid || !isRunning) return;
     switch (state) {
       case AppLifecycleState.paused:
-        _isInBackground = true;
-        // Record which non-BLE connections were active so we can reconnect on
-        // resume. BLE self-manages reconnect via ReconnectableMixin.
-        _reconnectIds = _registry.all
-            .where(
-              (c) =>
-                  c.type != ConnectionType.bleTnc &&
-                  (c.status == ConnectionStatus.connected ||
-                      c.status == ConnectionStatus.connecting),
-            )
-            .map((c) => c.id)
-            .toSet();
-
-        if (_beaconing.isActive && _beaconing.mode != BeaconMode.manual) {
-          _beaconing.suspendTimerForBackground();
-        }
-        // Evaluate BG beaconing IPC against the new (backgrounded) state.
-        // This sends `start_beaconing` only when both intent (beaconing
-        // active) and at least one connected transport are present, and is
-        // re-evaluated on every connection-state change while backgrounded.
-        _evaluateBgBeaconSignal();
+        _enterBackground();
 
       case AppLifecycleState.resumed:
         _isInBackground = false;
@@ -468,7 +488,7 @@ class BackgroundServiceManager extends ChangeNotifier
           _reconnectTimers[id] = null;
         }
 
-        FlutterForegroundTask.sendDataToTask({'type': 'stop_beaconing'});
+        _sendToTask({'type': 'stop_beaconing'});
         _bgBeaconSignalled = false;
         _resumeBeaconingFromBackground();
 
@@ -503,6 +523,31 @@ class BackgroundServiceManager extends ChangeNotifier
       default:
         break;
     }
+  }
+
+  /// Hands beaconing over to the background isolate.
+  void _enterBackground() {
+    _isInBackground = true;
+    // Record which non-BLE connections were active so we can reconnect on
+    // resume. BLE self-manages reconnect via ReconnectableMixin.
+    _reconnectIds = _registry.all
+        .where(
+          (c) =>
+              c.type != ConnectionType.bleTnc &&
+              (c.status == ConnectionStatus.connected ||
+                  c.status == ConnectionStatus.connecting),
+        )
+        .map((c) => c.id)
+        .toSet();
+
+    if (_beaconing.isActive && _beaconing.mode != BeaconMode.manual) {
+      _beaconing.suspendTimerForBackground();
+    }
+    // Evaluate BG beaconing IPC against the new (backgrounded) state.
+    // This sends `start_beaconing` only when both intent (beaconing
+    // active) and at least one connected transport are present, and is
+    // re-evaluated on every connection-state change while backgrounded.
+    _evaluateBgBeaconSignal();
   }
 
   void _resumeBeaconingFromBackground() {
@@ -563,11 +608,21 @@ class BackgroundServiceManager extends ChangeNotifier
       case 'aprs_is_fallback_sent':
         final aprsLine = msg['aprs_line'] as String?;
         if (aprsLine != null) _onFallbackSent?.call(aprsLine);
+      case 'task_restarted':
+        if (_detached) return;
+        _sendToTask({'type': 'main_alive'});
+        // The new instance doesn't know that it was beaconing.
+        _bgBeaconSignalled = false;
+        if (_isInBackground && isRunning) _evaluateBgBeaconSignal();
       case 'aprs_is_liveness_check':
         if (_detached) return;
         _sendToTask({'type': 'main_alive'});
-        // It took us for gone and replaced the notification.
+        // It took us for gone, replaced the notification, and may have started
+        // beaconing by itself.
         if (msg['main_gone'] == true) {
+          _bgBeaconSignalled = false;
+          if (_isInBackground && isRunning) _evaluateBgBeaconSignal();
+          if (!_bgBeaconSignalled) _sendToTask({'type': 'stop_beaconing'});
           _pushNotificationUpdate(); // ignore: unawaited_futures
         }
         _checkAprsIsLiveness();
@@ -837,13 +892,13 @@ class BackgroundServiceManager extends ChangeNotifier
         _beaconing.mode != BeaconMode.manual;
 
     if (shouldBeacon && !_bgBeaconSignalled) {
-      FlutterForegroundTask.sendDataToTask({
+      _sendToTask({
         'type': 'start_beaconing',
         'last_beacon_ts': _beaconing.lastBeaconAt?.millisecondsSinceEpoch ?? 0,
       });
       _bgBeaconSignalled = true;
     } else if (!shouldBeacon && _bgBeaconSignalled) {
-      FlutterForegroundTask.sendDataToTask({'type': 'stop_beaconing'});
+      _sendToTask({'type': 'stop_beaconing'});
       _bgBeaconSignalled = false;
     }
   }

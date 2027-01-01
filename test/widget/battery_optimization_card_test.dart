@@ -34,9 +34,8 @@ void main() {
 
       expect(find.text('Battery optimization is on'), findsOneWidget);
       expect(find.text('Allow'), findsOneWidget);
-      // The body text mentions the BLE-link consequence so the user
-      // understands why we're asking.
-      expect(find.textContaining('BLE TNC link'), findsOneWidget);
+      // The text says what goes wrong otherwise.
+      expect(find.textContaining('drop its connections'), findsOneWidget);
     });
 
     testWidgets(
