@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "meridian-web-app",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../build/web",
+    "run_worker_first": ["/aprs-is"]
+  },
+  "vars": { "APRS_IS_SERVER": "rotate.aprs2.net:14580" },
+  // New connections per address and minute. The app retries about 5 times.
+  "ratelimits": [
+    { "name": "NEW_CONNECTIONS", "namespace_id": "1", "simple": { "limit": 20, "period": 60 } }
+  ]
+}

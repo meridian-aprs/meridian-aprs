@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../transport/aprs_is_transport.dart';
@@ -11,7 +11,7 @@ import 'connection_credentials.dart';
 import 'lat_lng_box.dart';
 import 'meridian_connection.dart';
 
-/// APRS-IS connection over TCP (or WebSocket proxy on web — see ADR-004).
+/// APRS-IS connection over TCP, or through our relay on the web (ADR-004).
 ///
 /// Wraps [AprsIsTransport] and exposes it through the [MeridianConnection]
 /// interface. Beaconing is enabled by default and persisted to
@@ -124,7 +124,7 @@ class AprsIsConnection extends MeridianConnection {
   ConnectionType get type => ConnectionType.aprsIs;
 
   @override
-  bool get isAvailable => !kIsWeb;
+  bool get isAvailable => true;
 
   // ---------------------------------------------------------------------------
   // MeridianConnection — state

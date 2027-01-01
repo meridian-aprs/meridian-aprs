@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_version.dart';
 import '../core/credentials/credential_key.dart';
 import '../core/credentials/secure_credential_store.dart';
+import '../database/database_provider.dart';
 import '../database/meridian_database.dart';
 import '../map/offline_areas.dart';
 import 'restore_check.dart';
@@ -138,7 +138,7 @@ class BackupFile {
   /// [BackupException] if not.
   static Future<BackupFile> read(
     Uint8List bytes, {
-    MeridianDatabase Function() scratchDatabase = _memoryDatabase,
+    MeridianDatabase Function() scratchDatabase = openMemoryDatabase,
   }) async {
     final BackupFile file;
     try {
@@ -172,9 +172,6 @@ class BackupFile {
     }
     return file;
   }
-
-  static MeridianDatabase _memoryDatabase() =>
-      MeridianDatabase(NativeDatabase.memory());
 
   static BackupFile _parse(Uint8List bytes) {
     final json = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;

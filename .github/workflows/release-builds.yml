@@ -18,7 +18,9 @@ on:
       - 'ios/**'
       - 'linux/**'
       - 'macos/**'
+      - 'web/**'
       - 'windows/**'
+      - 'worker/**'
       - 'pubspec.lock'
 
 concurrency:
@@ -81,7 +83,27 @@ jobs:
           path: build/android-start/
           if-no-files-found: ignore
 
-  # The web version doesn't build at the moment (#214).
+  web:
+    name: Release (Web, and relay tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - run: flutter pub get
+      - run: flutter build web --release --no-web-resources-cdn
+      - run: npm ci && npm test
+        working-directory: worker
+
   linux:
     name: Release (Linux)
     runs-on: ubuntu-latest

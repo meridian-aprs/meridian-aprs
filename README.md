@@ -57,7 +57,7 @@ Primary brand color: `#4D1D8C` — a saturated, warm-leaning purple. Icon assets
 | macOS    | ✅ Supported |
 | Windows  | ✅ Supported |
 | Linux    | ✅ Supported |
-| Web      | ⚠️ Not working at the moment ([#214](https://github.com/meridian-aprs/meridian-aprs/issues/214)) |
+| Web      | 🧪 Works in desktop Chromium, not online yet ([#224](https://github.com/meridian-aprs/meridian-aprs/issues/224)) |
 
 Meridian needs iOS 15 or later, or macOS 14.3 or later. On Windows and Linux, the map needs a graphics driver with Vulkan 1.1. Offline maps are not available on the web.
 

@@ -406,7 +406,8 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                           : 'APRS-IS is for licensed amateur radio operators. '
                                 'If you have a license, turn it on in '
                                 'Settings → My Station. Without one, you can '
-                                'still listen with a radio and a TNC.',
+                                'still listen with a radio and a TNC'
+                                '${kIsWeb ? ', in the app for phones and computers' : ''}.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.error,
                       ),
