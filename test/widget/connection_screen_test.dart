@@ -6,6 +6,7 @@ import 'package:meridian_aprs/core/connection/aprs_is_connection.dart';
 import 'package:meridian_aprs/core/connection/connection_registry.dart';
 import 'package:meridian_aprs/core/transport/aprs_is_transport.dart';
 import 'package:meridian_aprs/screens/connection_screen.dart';
+import 'package:meridian_aprs/screens/onboarding/pages/connection_page.dart';
 import 'package:meridian_aprs/services/station_service.dart';
 import 'package:meridian_aprs/services/station_settings_service.dart';
 import 'package:provider/provider.dart';
@@ -107,9 +108,7 @@ void main() {
     expect(find.text('ACTIVE CONNECTIONS'), findsNothing);
   });
 
-  testWidgets('says when a login fails because no passcode is saved', (
-    tester,
-  ) async {
+  testWidgets('says why a login fails', (tester) async {
     SharedPreferences.setMockInitialValues({
       'user_callsign': 'W1AW',
       'user_is_licensed': true,
@@ -154,9 +153,91 @@ void main() {
     await tester.pump();
     expect(find.textContaining('did not accept your passcode'), findsOneWidget);
 
+    unawaited(aprsIs.recycle());
+    await tester.pump();
+    transport.lineController.add('# Login by user not allowed');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Login failed'), findsOneWidget);
+    expect(find.textContaining('server refused the login'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox());
     unawaited(aprsIs.disconnect());
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('APRS-IS needs a license and a valid callsign', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = StationSettingsService(
+      await SharedPreferences.getInstance(),
+      store: FakeSecureCredentialStore(),
+    );
+    final aprsIs = AprsIsConnection(
+      _LoginTransport(),
+      credentials: settings.credentials,
+    );
+    settings.addListener(() => aprsIs.setCredentials(settings.credentials));
+    final registry = ConnectionRegistry()..register(aprsIs);
+    final db = buildTestDatabase();
+    final service = StationService(
+      stationDao: db.stationDao,
+      packetDao: db.packetDao,
+    );
+    addTearDown(() async {
+      await service.stop();
+      await db.close();
+    });
+    Future<void> show(Widget screen) => tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<StationService>.value(value: service),
+          ChangeNotifierProvider<ConnectionRegistry>.value(value: registry),
+          ChangeNotifierProvider<StationSettingsService>.value(value: settings),
+        ],
+        child: MaterialApp(home: screen),
+      ),
+    );
+    bool canConnect() =>
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Connect APRS-IS'),
+            )
+            .onPressed !=
+        null;
+
+    await show(const ConnectionScreen());
+    expect(find.textContaining('for licensed amateur'), findsOneWidget);
+    expect(canConnect(), isFalse);
+
+    await settings.setIsLicensed(true);
+    await settings.setCallsign('N0CALL');
+    await tester.pump();
+    expect(find.textContaining('needs a valid callsign'), findsOneWidget);
+    expect(canConnect(), isFalse);
+
+    await settings.setCallsign('2E0ABC');
+    await tester.pump();
+    expect(find.textContaining('needs a valid callsign'), findsNothing);
+    expect(canConnect(), isTrue);
+
+    // The same during setup.
+    await show(
+      Scaffold(
+        body: ConnectionPage(
+          onNext: () {},
+          onBack: () {},
+          onConnectionResult: (_) {},
+        ),
+      ),
+    );
+    const blocked = 'For licensed operators with a callsign.';
+    expect(find.text(blocked), findsNothing);
+    await settings.setIsLicensed(false);
+    await tester.pump();
+    expect(find.text(blocked), findsOneWidget);
+    await tester.tap(find.text('APRS-IS'));
+    await tester.pump();
+    expect(aprsIs.status, ConnectionStatus.disconnected);
   });
 }
 
@@ -182,6 +263,9 @@ class _LoginTransport extends AprsIsTransport {
   @override
   Future<void> disconnect() async =>
       _states.add(currentStatus = ConnectionStatus.disconnected);
+
+  @override
+  Future<void> forceReset() => disconnect();
 
   @override
   Future<void> dispose() => disconnect();

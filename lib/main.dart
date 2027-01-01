@@ -155,11 +155,8 @@ Future<void> main() async {
   // ---------------------------------------------------------------------------
 
   final initialCredentials = stationSettings.credentials;
-  final aprsIsTransport = AprsIsTransport(
-    loginLine: initialCredentials.isLicensed
-        ? initialCredentials.aprsIsLoginLine
-        : 'user N0CALL pass -1 vers meridian-aprs\r\n',
-  );
+  // AprsIsConnection sets the login line before each connection.
+  final aprsIsTransport = AprsIsTransport(loginLine: '');
   final aprsIsConn = AprsIsConnection(
     aprsIsTransport,
     credentials: initialCredentials,

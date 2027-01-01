@@ -137,7 +137,7 @@ class StationSettingsService extends ChangeNotifier {
   ///
   /// Swallows [CredentialStoreException] silently: a failing secure store
   /// leaves [passcode] empty, which the APRS-IS layer treats as the
-  /// unlicensed `-1` fallback. Errors are visible in debug output via the
+  /// receive-only `-1` fallback. Errors are visible in debug output via the
   /// store's own logging.
   Future<void> load() async {
     String? stored;

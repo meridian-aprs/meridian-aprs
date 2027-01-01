@@ -21,7 +21,7 @@ class MeridianStatusPill extends StatefulWidget {
   final ConnectionStatus status;
   final String label;
 
-  /// Shown in place of [label], with a warning dot, when connected but not
+  /// Shown in place of [label], with a warning dot, when the connection is not
   /// fully working.
   final String? warning;
   final VoidCallback? onTap;

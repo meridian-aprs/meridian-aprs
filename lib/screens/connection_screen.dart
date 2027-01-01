@@ -369,7 +369,8 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
 
   Widget _buildAprsTab(AprsIsConnection conn) {
     final theme = Theme.of(context);
-    final settings = context.read<StationSettingsService>();
+    final settings = context.watch<StationSettingsService>();
+    final allowed = settings.credentials.canUseAprsIs;
     final isConnected = conn.status == ConnectionStatus.connected;
     final isConnecting = conn.status == ConnectionStatus.connecting;
 
@@ -394,14 +395,18 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                     value: settings.callsign.isEmpty
                         ? '— not set'
                         : settings.fullAddress,
-                    valueColor: settings.callsign.isEmpty
-                        ? theme.colorScheme.error
-                        : null,
+                    valueColor: allowed ? null : theme.colorScheme.error,
                   ),
-                  if (settings.callsign.isEmpty) ...[
+                  if (!allowed) ...[
                     const SizedBox(height: 4),
                     Text(
-                      'Set your callsign in Settings before connecting.',
+                      settings.isLicensed
+                          ? 'APRS-IS needs a valid callsign. Set yours in '
+                                'Settings → My Station.'
+                          : 'APRS-IS is for licensed amateur radio operators. '
+                                'If you have a license, turn it on in '
+                                'Settings → My Station. Without one, you can '
+                                'still listen with a radio and a TNC.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.error,
                       ),
@@ -430,7 +435,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: isConnecting ? null : conn.connect,
+                onPressed: isConnecting || !allowed ? null : conn.connect,
                 child: Text(switch (conn.status) {
                   ConnectionStatus.connecting => 'Connecting\u2026',
                   ConnectionStatus.reconnecting => 'Retry now',
@@ -619,7 +624,9 @@ class _ActiveConnectionCard extends StatelessWidget {
                 ),
                 MeridianStatusPill(
                   status: displayStatus,
-                  warning: conn.isTxRejected ? 'Login failed' : null,
+                  warning: conn.isTxRejected || conn.isLoginRefused
+                      ? 'Login failed'
+                      : null,
                   label: switch (status) {
                     ConnectionStatus.connected => 'Connected',
                     ConnectionStatus.connecting => 'Connecting\u2026',
@@ -639,9 +646,9 @@ class _ActiveConnectionCard extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            if (conn.isTxRejected) ...[
+            if (conn.isTxRejected || conn.isLoginRefused) ...[
               const SizedBox(height: 8),
-              const _LoginRejectedNotice(),
+              _LoginRejectedNotice(refused: conn.isLoginRefused),
               const SizedBox(height: 8),
             ],
             const SizedBox(height: 2),
@@ -681,7 +688,10 @@ class _ActiveConnectionCard extends StatelessWidget {
 // =============================================================================
 
 class _LoginRejectedNotice extends StatelessWidget {
-  const _LoginRejectedNotice();
+  const _LoginRejectedNotice({required this.refused});
+
+  /// The server turned us away altogether.
+  final bool refused;
 
   @override
   Widget build(BuildContext context) {
@@ -689,22 +699,30 @@ class _LoginRejectedNotice extends StatelessWidget {
     final missing = context.select<StationSettingsService, bool>(
       (s) => s.passcode.isEmpty,
     );
+    final String text;
+    if (refused) {
+      text =
+          'The server refused the login, so no packets arrive over the '
+          'internet. Meridian keeps trying. If this goes on, check your '
+          'callsign in Settings → My Station.';
+    } else if (missing) {
+      text =
+          'No passcode is saved, so the server is ignoring everything '
+          'you send. Enter your passcode in Settings → My Station, '
+          'then disconnect and reconnect.';
+    } else {
+      text =
+          'The server did not accept your passcode, so it is ignoring '
+          'everything you send. Check your callsign and passcode in '
+          'Settings → My Station, then disconnect and reconnect.';
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Icon(Symbols.warning, size: 18, color: MeridianColors.warning),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            missing
-                ? 'No passcode is saved, so the server is ignoring everything '
-                      'you send. Enter your passcode in Settings → My Station, '
-                      'then disconnect and reconnect.'
-                : 'The server did not accept your passcode, so it is ignoring '
-                      'everything you send. Check your callsign and passcode in '
-                      'Settings → My Station, then disconnect and reconnect.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+          child: Text(text, style: Theme.of(context).textTheme.bodySmall),
         ),
       ],
     );

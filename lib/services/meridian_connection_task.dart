@@ -252,6 +252,16 @@ class MeridianConnectionTask extends TaskHandler {
     if (!lostMain) _refreshNotification(); // ignore: unawaited_futures
   }
 
+  static ConnectionCredentials _credentials(
+    SharedPreferences prefs, {
+    String passcode = '',
+  }) => ConnectionCredentials(
+    callsign: (prefs.getString('user_callsign') ?? '').toUpperCase(),
+    ssid: prefs.getInt('user_ssid') ?? 0,
+    passcode: passcode,
+    isLicensed: StationSettingsService.isLicensedFrom(prefs),
+  );
+
   /// Shows what is true from here: the last beacon while the main isolate is
   /// alive, and also the connection state once it is gone (#158).
   Future<void> _refreshNotification() async {
@@ -282,7 +292,7 @@ class MeridianConnectionTask extends TaskHandler {
     // over the APRS-IS fallback in [_transmit].
     final beaconing = _wantsBeaconing && _activeMode != BeaconMode.manual;
     if (beaconing &&
-        licensed &&
+        _credentials(prefs).canUseAprsIs &&
         AprsIsConnection.autoConnectFrom(prefs) &&
         _beaconingEnabled(prefs, ConnectionType.aprsIs)) {
       await _updateNotification(
@@ -681,20 +691,14 @@ class MeridianConnectionTask extends TaskHandler {
       _pendingResults.remove(id);
     }
 
-    ConnectionCredentials credentialsWith(String passcode) =>
-        ConnectionCredentials(
-          callsign: (prefs.getString('user_callsign') ?? '').toUpperCase(),
-          ssid: prefs.getInt('user_ssid') ?? 0,
-          passcode: passcode,
-          isLicensed: true, // Checked by permitted().
-        );
     // Re-reads settings each time: they may change during any of the waits.
     Future<bool> permitted() async {
       await prefs.reload();
-      return StationSettingsService.isLicensedFrom(prefs) &&
+      final credentials = _credentials(prefs);
+      return credentials.canUseAprsIs &&
           AprsIsConnection.autoConnectFrom(prefs) &&
           // The packet must still match the station we would log in as.
-          line.startsWith('${credentialsWith('').fullAddress}>') &&
+          line.startsWith('${credentials.fullAddress}>') &&
           allowAprsIsFallback();
     }
 
@@ -707,7 +711,7 @@ class MeridianConnectionTask extends TaskHandler {
           await (_credentialStore ?? FlutterSecureCredentialStore()).read(
             CredentialKey.aprsIsPasscode,
           );
-      final credentials = credentialsWith(passcode ?? '');
+      final credentials = _credentials(prefs, passcode: passcode ?? '');
       await _oneShotSender(
         host: server.host,
         port: server.port,

@@ -11,6 +11,7 @@ import '../../../core/connection/aprs_is_connection.dart';
 import '../../../core/connection/ble_connection.dart';
 import '../../../core/connection/connection_registry.dart';
 import '../../../core/connection/serial_connection.dart';
+import '../../../services/station_settings_service.dart';
 import '../../../ui/widgets/ble_scanner_sheet.dart';
 import '../../../ui/widgets/serial_connection_form.dart';
 
@@ -190,6 +191,9 @@ class _ConnectionPageState extends State<ConnectionPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final aprsIsAllowed = context.select<StationSettingsService, bool>(
+      (s) => s.credentials.canUseAprsIs,
+    );
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -274,9 +278,11 @@ class _ConnectionPageState extends State<ConnectionPage> {
             _ConnectionTile(
               icon: Icons.wifi,
               title: 'APRS-IS',
-              subtitle: 'Connect via internet. No hardware required.',
+              subtitle: aprsIsAllowed
+                  ? 'Connect via internet. No hardware required.'
+                  : 'For licensed operators with a callsign.',
               loading: _connecting,
-              onTap: _connecting ? null : _connectAprsIs,
+              onTap: _connecting || !aprsIsAllowed ? null : _connectAprsIs,
             ),
 
             // BLE TNC (mobile only)

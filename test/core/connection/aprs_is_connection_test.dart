@@ -22,6 +22,11 @@ class _FakeAprsIsTransport extends AprsIsTransport {
   final _stateCtrl = StreamController<ConnectionStatus>.broadcast();
   ConnectionStatus _status = ConnectionStatus.disconnected;
 
+  String loginLine = '';
+
+  @override
+  void updateLoginLine(String loginLine) => this.loginLine = loginLine;
+
   bool connectCalled = false;
   int connectCount = 0;
   bool offline = false;
@@ -84,6 +89,13 @@ class _FakeAprsIsTransport extends AprsIsTransport {
 // Tests
 // ---------------------------------------------------------------------------
 
+const _licensed = ConnectionCredentials(
+  callsign: 'W1ABC',
+  ssid: 7,
+  passcode: '12345',
+  isLicensed: true,
+);
+
 void main() {
   late _FakeAprsIsTransport transport;
   late AprsIsConnection conn;
@@ -91,7 +103,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     transport = _FakeAprsIsTransport();
-    conn = AprsIsConnection(transport);
+    conn = AprsIsConnection(transport, credentials: _licensed);
   });
 
   tearDown(() async {
@@ -99,17 +111,7 @@ void main() {
   });
 
   group('login verification (#143)', () {
-    void login({required bool licensed}) => conn.setCredentials(
-      ConnectionCredentials(
-        callsign: 'W1ABC',
-        ssid: 7,
-        passcode: '12345',
-        isLicensed: licensed,
-      ),
-    );
-
     test('a rejected passcode is flagged until the next login', () async {
-      login(licensed: true);
       await conn.connect();
       expect(conn.isLoginVerified, isNull);
       expect(conn.isTxRejected, isFalse);
@@ -130,14 +132,125 @@ void main() {
       expect(conn.isLoginVerified, isTrue);
       expect(conn.isTxRejected, isFalse);
     });
+  });
 
-    test('an unlicensed login is expected to be unverified', () async {
-      login(licensed: false);
+  group('needs a licensed callsign (ADR-085)', () {
+    final rejected = {
+      'not licensed': _licensed.copyWith(isLicensed: false),
+      'no callsign': _licensed.copyWith(callsign: ''),
+      'a placeholder': _licensed.copyWith(callsign: 'N0CALL'),
+      'not a callsign': _licensed.copyWith(callsign: 'HELLO'),
+      'two SSIDs': _licensed.copyWith(callsign: 'W1ABC-9'),
+    };
+    for (final MapEntry(key: reason, value: credentials) in rejected.entries) {
+      test('never connects: $reason', () async {
+        SharedPreferences.setMockInitialValues({'aprs_is_auto_connect': true});
+        final c = AprsIsConnection(transport, credentials: credentials);
+        await c.loadPersistedSettings();
+        await c.connect();
+        await c.recycle();
+        expect(transport.connectCalled, isFalse);
+        expect(c.status, ConnectionStatus.disconnected);
+      });
+    }
+
+    test('losing it disconnects for good', () async {
       await conn.connect();
-      transport.pushLine('# logresp N0CALL unverified, server T2TEST');
+      conn.setCredentials(_licensed.copyWith(isLicensed: false));
       await pumpEventQueue();
-      expect(conn.isLoginVerified, isFalse);
-      expect(conn.isTxRejected, isFalse);
+      expect(conn.isConnected, isFalse);
+      expect(conn.autoConnect, isFalse);
+
+      conn.setCredentials(_licensed);
+      await pumpEventQueue();
+      expect(transport.connectCount, 1);
+      await conn.connect();
+      expect(conn.isConnected, isTrue);
+    });
+
+    test('losing it stops the retries', () {
+      fakeAsync((async) {
+        final t = _FakeAprsIsTransport();
+        final c = AprsIsConnection(t, credentials: _licensed);
+        c.connect();
+        async.flushMicrotasks();
+        t.offline = true;
+        t.pushStatus(ConnectionStatus.disconnected);
+        async.flushMicrotasks();
+        expect(c.status, ConnectionStatus.reconnecting);
+        c.setCredentials(_licensed.copyWith(callsign: ''));
+        async.elapse(const Duration(minutes: 10));
+        expect(t.connectCount, 1);
+        expect(c.status, ConnectionStatus.disconnected);
+      });
+    });
+
+    test('a missing passcode still connects, to listen', () async {
+      conn.setCredentials(_licensed.copyWith(passcode: ''));
+      await conn.connect();
+      expect(transport.loginLine, startsWith('user W1ABC-7 pass -1 vers '));
+    });
+  });
+
+  group('refused login (#226)', () {
+    void run(
+      void Function(FakeAsync, _FakeAprsIsTransport, AprsIsConnection) body,
+    ) => fakeAsync((async) {
+      final t = _FakeAprsIsTransport();
+      final c = AprsIsConnection(
+        t,
+        credentials: _licensed,
+        clock: () => DateTime(2026).add(async.elapsed),
+      );
+      body(async, t, c);
+      c.dispose();
+      async.flushMicrotasks();
+    });
+
+    test('a refusal is flagged and retried until a server accepts', () {
+      run((async, t, c) {
+        c.connect();
+        async.flushMicrotasks();
+        t.pushLine('# aprsc 3.0.2');
+        async.flushMicrotasks();
+        expect(c.isLoginRefused, isFalse);
+
+        t.pushLine('# Login by user not allowed');
+        async.flushMicrotasks();
+        expect(c.isLoginRefused, isTrue);
+        expect(c.status, ConnectionStatus.reconnecting);
+        async.elapse(const Duration(seconds: 2));
+        expect(t.connectCount, 2);
+        expect(c.isLoginRefused, isTrue);
+
+        t.pushLine('# logresp W1ABC-7 verified, server T2TEST');
+        async.flushMicrotasks();
+        expect(c.isLoginRefused, isFalse);
+        expect(c.isTxRejected, isFalse);
+        expect(c.status, ConnectionStatus.connected);
+      });
+    });
+
+    test('repeated refusals are retried ever less often', () {
+      run((async, t, c) {
+        t.connectionState.listen((s) {
+          if (s == ConnectionStatus.connected) {
+            t.pushLine('# Login by user not allowed');
+          }
+        });
+        c.connect();
+        async.elapse(const Duration(hours: 1));
+        final before = t.connectCount;
+        async.elapse(const Duration(hours: 1));
+        expect(t.connectCount - before, 12);
+
+        c.disconnect();
+        async.flushMicrotasks();
+        expect(c.isLoginRefused, isFalse);
+        final stopped = t.connectCount;
+        async.elapse(const Duration(hours: 1));
+        expect(t.connectCount, stopped);
+      });
     });
   });
 
@@ -198,6 +311,7 @@ void main() {
       final t = _FakeAprsIsTransport();
       final c = AprsIsConnection(
         t,
+        credentials: _licensed,
         clock: () => DateTime.utc(2026).add(async.elapsed),
       );
       c.connect();
@@ -288,7 +402,7 @@ void main() {
     test('a first connect that fails is reported, not retried', () {
       fakeAsync((async) {
         final t = _FakeAprsIsTransport()..offline = true;
-        final c = AprsIsConnection(t);
+        final c = AprsIsConnection(t, credentials: _licensed);
         Object? error;
         c.connect().catchError((Object e) => error = e);
         async.elapse(const Duration(minutes: 1));
@@ -302,7 +416,7 @@ void main() {
       SharedPreferences.setMockInitialValues({'aprs_is_auto_connect': true});
       fakeAsync((async) {
         final t = _FakeAprsIsTransport()..offline = true;
-        final c = AprsIsConnection(t);
+        final c = AprsIsConnection(t, credentials: _licensed);
         c.loadPersistedSettings();
         async.flushMicrotasks();
         expect(c.autoConnect, isTrue);
@@ -412,7 +526,8 @@ void main() {
     expect(
       transport.sentLines.single,
       '#filter a/48.25/-123.25/46.75/-121.75 '
-      'g/BLN0/BLN1/BLN2/BLN3/BLN4/BLN5/BLN6/BLN7/BLN8/BLN9\r\n',
+      'g/BLN0/BLN1/BLN2/BLN3/BLN4/BLN5/BLN6/BLN7/BLN8/BLN9 '
+      'g/W1ABC/W1ABC-*\r\n',
     );
   });
 
@@ -453,7 +568,8 @@ void main() {
     expect(
       transport.sentLines.last,
       '#filter a/48.00/-130.00/40.00/-120.00 '
-      'g/BLN0/BLN1/BLN2/BLN3/BLN4/BLN5/BLN6/BLN7/BLN8/BLN9\r\n',
+      'g/BLN0/BLN1/BLN2/BLN3/BLN4/BLN5/BLN6/BLN7/BLN8/BLN9 '
+      'g/W1ABC/W1ABC-*\r\n',
     );
   });
 
@@ -617,7 +733,7 @@ void main() {
         callsign: 'W1ABC',
         ssid: 7,
         passcode: '',
-        isLicensed: false,
+        isLicensed: true,
       ),
     );
     conn.onMessageGroupsChanged(['CQ*']);

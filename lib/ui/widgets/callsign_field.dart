@@ -1,17 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Shared validation regex for an amateur callsign with an optional SSID.
-///
-/// Matches 1–2 prefix letters, one digit, 1–3 suffix letters, and an optional
-/// `-0` to `-15` SSID suffix. Exposed here so other screens (e.g. the
-/// onboarding callsign page) can validate without duplicating the pattern.
-final RegExp kAmateurCallsignRegex = RegExp(
-  r'^[A-Za-z]{1,2}[0-9][A-Za-z]{1,3}(-[0-9]{1,2})?$',
-);
+import '../../core/callsign.dart';
 
 /// A validated text form field for amateur radio callsign entry.
 ///
-/// Validates against [kAmateurCallsignRegex].
+/// Validates against [isValidCallsign].
 ///
 /// Validation fires on user interaction via
 /// [AutovalidateMode.onUserInteraction] — no submit required to see errors.
@@ -37,7 +30,7 @@ class CallsignField extends StatelessWidget {
     if (value == null || value.trim().isEmpty) {
       return 'Callsign is required';
     }
-    if (!kAmateurCallsignRegex.hasMatch(value.trim())) {
+    if (!isValidCallsign(value.trim())) {
       return 'Invalid callsign format';
     }
     return validator?.call(value);
