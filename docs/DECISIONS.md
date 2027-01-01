@@ -2617,3 +2617,39 @@ use, and made-up callsigns would likely upset its volunteers. People should ente
 
 - Without a license and a TNC, the app receives nothing. A feed of our own could serve those users later.
 - Someone who updates from a version that connected without a license is disconnected.
+
+---
+
+## ADR-086: One web tab at a time, and callsigns can be blocked in the relay
+
+**Date:** 2027-01-01
+**Status:** Accepted
+**Milestone:** Web App (#223, #225)
+**Related:** ADR-084, ADR-085
+
+### Context
+
+Two tabs logged in twice with the same callsign, which APRS-IS servers don't allow, and sent every beacon twice.
+
+Web users reach APRS-IS from Cloudflare's addresses, so an operator can't block one of them by address without blocking
+others too. An operator asked us to make blocking abusive users easy.
+
+### Decision
+
+- `web/one_tab.js` starts the app only while it holds a browser lock (Web Locks). Another tab shows a notice instead and
+  doesn't load the app. Its button takes the lock; the first tab then reloads, which logs it out, and shows the notice.
+- The relay reads the login line and looks the callsign up, without SSID, in a Workers KV store. Changes need no
+  deployment, and the list stays out of this public repository.
+- It looks again every 5 minutes, which also ends the connection of someone blocked while connected.
+- Blocked users get the answer APRS-IS servers give themselves, `# Login by user not allowed`. The app already explains
+  it and retries ever less often.
+- The relay passes on nothing before a login in the form the app sends, and refuses a second one. Otherwise bytes still
+  pass through unchanged, and nothing is logged.
+- If the store can't be read, the login is let through. Servers still do their own checks.
+
+### Consequences
+
+- A block takes up to about 6 minutes to end an existing connection.
+- Someone blocked can come back under another callsign. This doesn't replace blocking by the servers.
+- Other browsers, private windows and devices don't share the lock. Each needs its own SSID, as before.
+- Each connection reads the store about 290 times a day, which counts towards Cloudflare's limits (#224).

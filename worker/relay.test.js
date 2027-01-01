@@ -21,7 +21,10 @@ before(async () => {
     workers: [
       {
         configPath: 'wrangler.jsonc',
-        vars: { APRS_IS_SERVER: `127.0.0.1:${aprsIs.address().port}` },
+        vars: {
+          APRS_IS_SERVER: `127.0.0.1:${aprsIs.address().port}`,
+          BLOCK_CHECK_SECONDS: 0,
+        },
       },
     ],
   });
@@ -44,15 +47,89 @@ async function open() {
   return { ws, tcp: (await accepted)[0] };
 }
 
+const login = (callsign) => `user ${callsign} pass 12345 vers test 1\r\n`;
+
+const block = async (callsign) =>
+  (await worker.getWorker().getEnv()).BLOCKED_CALLSIGNS.put(callsign, 'test');
+
+/** Collects what arrives until [expected] has, or until the other side closes. */
+async function received(tcp, expected) {
+  let text = '';
+  for await (const chunk of tcp.iterator({ destroyOnReturn: false })) {
+    text += chunk;
+    if (text.length >= expected?.length) break;
+  }
+  return text;
+}
+
 test('passes bytes both ways unchanged', async () => {
   const { ws, tcp } = await open();
-  ws.send(new TextEncoder().encode('user N0CALL pass -1\r\n'));
-  assert.equal((await once(tcp, 'data'))[0].toString(), 'user N0CALL pass -1\r\n');
+  const sent = login('W1ABC-7') + '#filter m/50\r\nW1ABC-7>APRS:>é\r\n';
+  const bytes = new TextEncoder().encode(sent);
+  ws.send(bytes.slice(0, 10)); // Lines can arrive in pieces.
+  ws.send(bytes.slice(10));
+  assert.equal(await received(tcp, Buffer.from(sent).toString()), sent);
 
   tcp.write(Buffer.from([0x41, 0xff, 0x0d, 0x0a])); // Not valid UTF-8.
   const [{ data }] = await once(ws, 'message');
   assert.deepEqual([...new Uint8Array(data)], [0x41, 0xff, 0x0d, 0x0a]);
   ws.close();
+});
+
+async function assertRefused(lines, passedOn = '') {
+  const { ws, tcp } = await open();
+  const answer = once(ws, 'message');
+  const closed = once(ws, 'close');
+  const reached = received(tcp);
+  for (const line of lines) ws.send(line);
+  const [{ data }] = await answer;
+  // The app recognizes this line, see AprsIsConnection.
+  assert.equal(new TextDecoder().decode(data), '# Login by user not allowed\r\n');
+  await closed;
+  assert.equal(await reached, passedOn);
+}
+
+test('refuses a blocked callsign, with any SSID', async () => {
+  await block('W1BAD');
+  for (const callsign of ['W1BAD', 'W1BAD-7', 'w1bad-10']) {
+    await assertRefused([login(callsign), 'W1BAD>APRS:>Hi\r\n']);
+  }
+  const { ws, tcp } = await open();
+  ws.send(login('W1BADX'));
+  assert.equal(await received(tcp, login('W1BADX')), login('W1BADX'));
+  ws.close();
+});
+
+test('ends the connection of someone blocked while connected', async () => {
+  const { ws, tcp } = await open();
+  ws.send(login('W1NEW-7'));
+  await received(tcp, login('W1NEW-7'));
+  tcp.write('# before\r\n');
+  const [{ data }] = await once(ws, 'message');
+  assert.equal(new TextDecoder().decode(data), '# before\r\n');
+
+  await block('W1NEW');
+  const closed = once(ws, 'close');
+  tcp.write('# after\r\n');
+  const [next] = await once(ws, 'message');
+  assert.equal(new TextDecoder().decode(next.data), '# Login by user not allowed\r\n');
+  await closed;
+});
+
+test('refuses anything but one login at the start', async () => {
+  await assertRefused(['W1ABC>APRS:>Hi\r\n']);
+  await assertRefused([' user W1BAD pass 1 vers test 1\r\n']);
+  const first = login('W1ABC');
+  await assertRefused([first, login('W1BAD')], first);
+  const cr = first.replace('\n', '');
+  await assertRefused([cr + login('W1BAD')], cr);
+});
+
+test('hangs up on a line that never ends', async () => {
+  const { ws, tcp } = await open();
+  tcp.resume();
+  ws.send('x'.repeat(2000));
+  await once(ws, 'close');
 });
 
 test('closing the page logs out of APRS-IS', async () => {

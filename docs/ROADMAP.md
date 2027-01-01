@@ -319,6 +319,7 @@ Meridian in the browser at `app.meridianaprs.com`. Has no version number and doe
 
 - ✅ The web version builds and starts, and the release builds check it (#214)
 - ✅ Relay for APRS-IS, which also serves the app (#222, ADR-084)
+- ✅ One tab at a time, and a way to block callsigns in the relay (ADR-086)
 - Go through the app in the usual browsers, on computers and phones (#223)
 - Publish it (#224)
 - Before it is open to everyone: APRS-IS operators, privacy policy, limits, telling users what is different (#225)

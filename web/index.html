@@ -31,16 +31,40 @@
 
   <title>Meridian APRS</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    #other-tab {
+      color-scheme: light dark;
+      position: fixed;
+      inset: 0;
+      overflow: auto;
+      padding: 24px;
+      background: Canvas;
+      color: CanvasText;
+      font: 16px/1.5 system-ui, sans-serif;
+      text-align: center;
+    }
+    #other-tab:not([hidden]) { display: grid; place-content: center; justify-items: center; }
+    #other-tab h1 { font-size: 22px; margin: 16px 0 0; }
+    #other-tab p { max-width: 26em; }
+    #other-tab button {
+      padding: 12px 24px;
+      border: 0;
+      border-radius: 24px;
+      background: #4D1D8C;
+      color: #FFF;
+      font: inherit;
+      cursor: pointer;
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
-  <script src="flutter_bootstrap.js" async></script>
+  <main id="other-tab" hidden>
+    <img src="icons/Icon-192.png" alt="" width="72" height="72">
+    <h1>Meridian is open in another tab</h1>
+    <p>It can only run in one tab at a time, because APRS&#8209;IS allows one connection per callsign.</p>
+    <button type="button">Use it here instead</button>
+  </main>
+  <!-- Loads flutter_bootstrap.js. -->
+  <script src="one_tab.js"></script>
 </body>
 </html>
