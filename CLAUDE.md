@@ -62,7 +62,7 @@ Each layer depends only on layers below it. The **Packet Core is pure Dart** —
 
 **v0.24 complete (Backup & Restore). Next: v1.0 — Launch.**
 
-The full milestone list, per-task breakdowns, and completion state live in `docs/ROADMAP.md`; architectural decisions in `docs/DECISIONS.md` (ADRs 001–085). Do not duplicate that state here.
+The full milestone list, per-task breakdowns, and completion state live in `docs/ROADMAP.md`; architectural decisions in `docs/DECISIONS.md` (ADRs 001–086). Do not duplicate that state here.
 
 > v0.15 / v0.16 milestone numbers are retired (the historical "Battery & Performance" / "Bug Triage" milestones) and are not reused.
 

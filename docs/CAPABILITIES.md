@@ -15,7 +15,7 @@ Four concurrent transports, each modeled as a `MeridianConnection` and registere
 | Transport | Platforms | Status |
 |---|---|---|
 | APRS-IS (direct TCP) | Android, iOS, macOS, Windows, Linux | Shipped (v0.1) |
-| APRS-IS (WebSocket proxy) | Web | Works locally through the relay in `worker/` (ADR-084); not yet online (#224) |
+| APRS-IS (WebSocket proxy) | Web | Works locally through the relay in `worker/` (ADR-084); one browser tab at a time (ADR-086); not yet online (#224) |
 | BLE TNC | Android, iOS | Shipped (v0.4); validated on common BLE-UART hardware. Plugin: `universal_ble` (BSD-3-Clause) since v0.20. Architecturally cross-platform (incl. Windows/Linux/web) but wired mobile-only pending desktop hardware validation |
 | USB Serial TNC | macOS, Windows, Linux | Shipped (v0.3); Linux validated, macOS / Windows pending physical testing |
 | Classic Bluetooth SPP | Android | Shipped (v0.21, ADR-069); hardware-validated on a Kenwood TH-D75. Native RFCOMM channel. Desktop (Linux/Windows/macOS) deferred to a follow-on phase; iOS not possible (MFi restriction) |

@@ -75,6 +75,8 @@ The web platform cannot open raw TCP sockets. Web users connect through a relay 
 
 To run the web app: `flutter build web --no-web-resources-cdn`, then `npm install` once and `npm run dev` in `worker/`. `flutter run -d chrome` works too, but without APRS-IS.
 
+To block a callsign, add it in capitals and without SSID as a key to the relay's `BLOCKED_CALLSIGNS` store, in the Cloudflare dashboard or from `worker/` with `npx wrangler kv key put --binding BLOCKED_CALLSIGNS --remote W1ABC "reason"`. Deleting the key unblocks it. Without `--remote` this changes only the local copy (ADR-086).
+
 ---
 
 ## Brand Assets
