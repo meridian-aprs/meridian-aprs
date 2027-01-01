@@ -1,6 +1,6 @@
 # Store listings
 
-> **Draft.** It describes the app as of v0.24. Check each claim about hardware and iPhone after testing on real devices.
+> **Draft.** It describes the app on `main` after v0.24. Check each claim about hardware and iPhone after testing on real devices.
 
 ## Both stores
 
@@ -43,7 +43,7 @@ YOUR DATA
 • Back up to a file and restore it on another device
 • No subscription needed for any feature
 
-You need an amateur radio license to transmit, and an APRS-IS passcode to send over the internet. Without a license, you can still watch the map.
+You need an amateur radio license to transmit or to connect over the internet (APRS-IS), and an APRS-IS passcode to send over the internet. Without a license, you can listen with a radio and a TNC.
 
 What you send over APRS is public: anyone can receive it, and websites archive it.
 
@@ -91,12 +91,33 @@ ham,radio,amateur,TNC,KISS,packet,beacon,tracker,station,callsign,weather,blueto
 **Note for the reviewer**
 
 ```text
-APRS is a public amateur radio network. No account is needed: during setup, choose that you have no license. The app then connects to APRS-IS to receive only, and shows live stations on the map.
+This app is for licensed amateur radio operators. To show live stations it connects to APRS-IS, a network run by volunteers for licensed operators, who log in with their government-issued callsign. We cannot give you a login, because a callsign is personal and the network is only for license holders. Without a license, the app needs a radio with a TNC to receive anything.
 
-Transmitting requires an amateur radio license and a matching APRS-IS passcode. Please do not transmit during the review.
+This video shows the app in use, connected to the network: [link]
+
+You can still open the app, choose "I'm not licensed" during setup, and look at the map, the settings and offline maps. No stations appear. Please do not enter a callsign that is not yours.
 
 Background modes: [explain location, bluetooth-central and voip; see #204]
 ```
+
+## The video for reviewers
+
+Reviewers have no callsign, so they can't connect, and see a map without stations (ADR-085). Link a video in the App Store
+note above, and in Google Play under "App access". Record it on a real phone, without cuts where possible:
+
+1. Setup with a license, without showing the passcode
+2. Connecting to APRS-IS, and stations appearing on the map
+3. A station's details and track
+4. Sending a message and receiving one, between two of your own stations
+5. Turning beaconing on, and the notification while the app is in the background. Google asks for a video of this anyway
+   (#204)
+6. Blocking a station
+7. Connecting to a radio over Bluetooth
+
+It shows the operator's callsign and position, so record it somewhere other than at home.
+
+A video may not be enough. Apple usually wants to use an app itself, with a demo account or a demo mode. If it is refused,
+a demo mode with made-up stations is the next step.
 
 ## Screenshots
 
