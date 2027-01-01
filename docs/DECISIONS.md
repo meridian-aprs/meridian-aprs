@@ -2537,6 +2537,8 @@ connected, and was gone before it had reconnected.
 - While the foreground service runs, the Flutter engine outlives the activity, and the next activity takes it over.
   Connections, incoming messages and their notifications go on as if the app were in the background.
 - Without the service, the engine ends with the activity as before.
+- A kept engine stays paused instead of being told that it is detached. Flutter goes from detached straight to resumed,
+  without the steps in between that the map waits for to start drawing again.
 - Swiping the app away therefore no longer disconnects it. Android gives no reliable way to tell this from its own
   cleanup, and the notification shows that Meridian is still running. To disconnect, use the Connection screen.
 - When the main isolate doesn't answer, the background isolate looks up whether beaconing was on and continues it. It no

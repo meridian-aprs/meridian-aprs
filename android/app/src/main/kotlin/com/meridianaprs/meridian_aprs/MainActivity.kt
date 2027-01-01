@@ -45,6 +45,11 @@ class MainActivity : FlutterActivity() {
 
     override fun shouldDestroyEngineWithHost(): Boolean = !keepEngine
 
+    // A kept engine stays "paused" and is never told that it is detached. From
+    // detached, Flutter goes straight to resumed, and whatever waits for the app
+    // to be shown again, such as the map, would stay asleep.
+    override fun shouldDispatchAppLifecycleState(): Boolean = !keepEngine
+
     @Suppress("DEPRECATION") // Still returns the app's own services.
     private fun isBackgroundServiceRunning(): Boolean =
         (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
@@ -97,6 +102,8 @@ class MainActivity : FlutterActivity() {
         keepEngine = isCurrent && isBackgroundServiceRunning()
         if (keepEngine) {
             kept = KeptEngine(flutterEngine, classicBtChannel)
+            // In case the activity goes away without having been stopped.
+            flutterEngine.lifecycleChannel.appIsPaused()
         } else {
             if (isCurrent) cache.remove(MAIN_ENGINE_ID)
             classicBtChannel?.dispose()
